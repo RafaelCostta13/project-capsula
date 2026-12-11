@@ -1,0 +1,9 @@
+{
+  "format_version": 1,
+  "environment": "DEV",
+  "master_id": "geracao-teste-A",
+  "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+  "salt": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+  "crypto_version": 1,
+  "key_generation": 1
+}

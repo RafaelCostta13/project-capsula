@@ -1,0 +1,52 @@
+{
+  "rfc5869": {
+    "id": "rfc5869-A1",
+    "version": 1,
+    "ikm": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "salt": "000102030405060708090a0b0c",
+    "info": "f0f1f2f3f4f5f6f7f8f9",
+    "length": 42,
+    "okm": "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+  },
+  "gcm": {
+    "id": "gcm256-zero-block",
+    "version": 1,
+    "key": "0000000000000000000000000000000000000000000000000000000000000000",
+    "nonce": "000000000000000000000000",
+    "aad": "",
+    "plaintext": "00000000000000000000000000000000",
+    "ciphertext": "cea7403d4d606b6e074ec5d3baf39d18",
+    "tag": "d0d1c8a799996bf0265b98b5d48ab919"
+  },
+  "sha256": {
+    "id": "sha256-abc",
+    "version": 1,
+    "input": "616263",
+    "digest": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+  },
+  "project": {
+    "id": "capsula-v1",
+    "version": 1,
+    "envelope_version": 1,
+    "key_generation": 1,
+    "master_id": "geracao-teste-A",
+    "master": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "salt": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "context": "capsule/key",
+    "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+    "deposit_uuid": "11223344-5566-4788-99aa-bbccddeeff00",
+    "object_uuid": "22334455-6677-4899-aabb-ccddeeff0011",
+    "type": 2,
+    "nonce": "000000000000000000000001",
+    "plaintext": "43c3a17073756c61",
+    "uuid_hex": "00112233445546778899aabbccddeeff",
+    "context_hex": "63617073756c652f6b6579",
+    "info": "63617073756c652f6b65790100112233445546778899aabbccddeeff",
+    "okm": "d27e73ba262f35f923afbb39a5b5d9d5111877240dd3ee28859fd2f6a7e1666e",
+    "aad": "01010000000100112233445546778899aabbccddeeff112233445566478899aabbccddeeff002233445566774899aabbccddeeff001102",
+    "ciphertext": "ffcd33849fd8c8f0",
+    "tag": "e426285a47cf1f86916918502861381a",
+    "envelope": "01010000000100112233445546778899aabbccddeeff112233445566478899aabbccddeeff002233445566774899aabbccddeeff001102000000000000000000000001ffcd33849fd8c8f0e426285a47cf1f86916918502861381a",
+    "sha256": "4b3f0c90aedbb5161668ccba126b2aa8bf922ab98f6ac49663d5f360f01423be"
+  }
+}

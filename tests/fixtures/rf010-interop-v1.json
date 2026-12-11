@@ -1,0 +1,162 @@
+{
+  "purpose": "Material público sintético de teste RF010. Proibido para uso operacional.",
+  "profile_version": 1,
+  "capsule_key": "d27e73ba262f35f923afbb39a5b5d9d5111877240dd3ee28859fd2f6a7e1666e",
+  "parameters": {
+    "format_version": 1,
+    "environment": "DEV",
+    "master_id": "geracao-teste-A",
+    "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+    "salt": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "crypto_version": 1,
+    "key_generation": 1
+  },
+  "derivations": [
+    {
+      "id": "outra_master",
+      "master": "00a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5",
+      "salt": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+      "info": "63617073756c652f6b65790100112233445546778899aabbccddeeff",
+      "okm": "d75d97bb8854c1c78dcae9fe38c03ce15ce9f63100e99401a2c0294f11786d58"
+    },
+    {
+      "id": "outro_salt",
+      "master": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "salt": "00003c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c",
+      "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+      "info": "63617073756c652f6b65790100112233445546778899aabbccddeeff",
+      "okm": "349f8fcc56abd2d64f0d5184b2206bdca177f966a151317655c396e567487ba7"
+    },
+    {
+      "id": "outra_capsula",
+      "master": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "salt": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "capsule_uuid": "10213243-5465-4768-99aa-bbccddeeff00",
+      "info": "63617073756c652f6b657901102132435465476899aabbccddeeff00",
+      "okm": "b3f5864c952b92d0d35ca8a8c43bd57d372643c818317c777aef2b8ab55c702e"
+    }
+  ],
+  "objects": [
+    {
+      "id": "vazio",
+      "direction": "ruby_para_python",
+      "identity": {
+        "envelope_version": 1,
+        "crypto_version": 1,
+        "key_generation": 1,
+        "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+        "deposit_uuid": "33445566-7788-499a-abcd-ef0011223301",
+        "object_uuid": "44556677-8899-4aab-bcde-f00112233401",
+        "content_type": 2
+      },
+      "aad": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233014455667788994aabbcdef0011223340102",
+      "nonce": "524630310000000000000001",
+      "plaintext": "",
+      "ciphertext": "",
+      "tag": "a7e37f587c4d52faa0899f778dc1af8d",
+      "envelope": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233014455667788994aabbcdef0011223340102524630310000000000000001a7e37f587c4d52faa0899f778dc1af8d",
+      "sha256": "c4eb2c7b4e27812a28fa2ca9a138bf4a43ec622f659b9efe4f2297298c653703"
+    },
+    {
+      "id": "utf8",
+      "direction": "ruby_para_python",
+      "identity": {
+        "envelope_version": 1,
+        "crypto_version": 1,
+        "key_generation": 1,
+        "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+        "deposit_uuid": "33445566-7788-499a-abcd-ef0011223302",
+        "object_uuid": "44556677-8899-4aab-bcde-f00112233402",
+        "content_type": 2
+      },
+      "aad": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233024455667788994aabbcdef0011223340202",
+      "nonce": "524630310000000000000002",
+      "plaintext": "43616665cc8120652043c3a17073756c6120e29880",
+      "ciphertext": "d5ef9d4bf04ddaefa8df8fdf0d2b28e1ff02554691",
+      "tag": "de6dad89142796066e68696e2c951cb4",
+      "envelope": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233024455667788994aabbcdef0011223340202524630310000000000000002d5ef9d4bf04ddaefa8df8fdf0d2b28e1ff02554691de6dad89142796066e68696e2c951cb4",
+      "sha256": "07090573e3737ab1329d70bf1e92bb8d37663a5a8b77c6d635c782ea2760576d"
+    },
+    {
+      "id": "video_multiblocos",
+      "direction": "ruby_para_python",
+      "identity": {
+        "envelope_version": 1,
+        "crypto_version": 1,
+        "key_generation": 1,
+        "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+        "deposit_uuid": "33445566-7788-499a-abcd-ef0011223303",
+        "object_uuid": "44556677-8899-4aab-bcde-f00112233403",
+        "content_type": 1
+      },
+      "aad": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233034455667788994aabbcdef0011223340301",
+      "nonce": "524630310000000000000003",
+      "plaintext": "0029527ba4cdf61f48719ac3ec153e6790b9e20b345d86afd8012a537ca5cef72049729bc4ed163f6891bae30c355e87b0d9022b547da6cff8214a739cc5ee17406992bbe40d365f88b1da032c557ea7d0f9224b749dc6ef18416a93bce50e",
+      "ciphertext": "82f36be885a69a2a5f4d43bd86fdf4dc3e5929a91efc7afec64608184f00b06cf9caeec87b47727e05b730864a1952d1eeb9ef47704d8db4375d61e8e192d3744119698a7110e55e8ea8dba3ad6fa51f5fae56bcb756abe1b1b12acdd1609f",
+      "tag": "1b17c5d15890650f53644d36252ed10b",
+      "envelope": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233034455667788994aabbcdef001122334030152463031000000000000000382f36be885a69a2a5f4d43bd86fdf4dc3e5929a91efc7afec64608184f00b06cf9caeec87b47727e05b730864a1952d1eeb9ef47704d8db4375d61e8e192d3744119698a7110e55e8ea8dba3ad6fa51f5fae56bcb756abe1b1b12acdd1609f1b17c5d15890650f53644d36252ed10b",
+      "sha256": "ffc8feb5b0f9a3f93b845bfe3ee0a4003b6fa81b974b6e3e486293fd2e3c010b"
+    },
+    {
+      "id": "ascii",
+      "direction": "python_para_ruby",
+      "identity": {
+        "envelope_version": 1,
+        "crypto_version": 1,
+        "key_generation": 1,
+        "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+        "deposit_uuid": "33445566-7788-499a-abcd-ef0011223304",
+        "object_uuid": "44556677-8899-4aab-bcde-f00112233404",
+        "content_type": 2
+      },
+      "aad": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233044455667788994aabbcdef0011223340402",
+      "nonce": "524630310000000000000004",
+      "plaintext": "4d656e736167656d207075626c696361206465207465737465",
+      "ciphertext": "ea5f36f8d6c38ff4fe18603ff2d64c010a2e555061afc3e15c",
+      "tag": "dd82250c1919e9f442767f7c77ae9210",
+      "envelope": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233044455667788994aabbcdef0011223340402524630310000000000000004ea5f36f8d6c38ff4fe18603ff2d64c010a2e555061afc3e15cdd82250c1919e9f442767f7c77ae9210",
+      "sha256": "900d5ee4e1aba1f8b0a633e7e6be5e8c057680f3e400fc60f62a9dfabb543369"
+    },
+    {
+      "id": "zeros",
+      "direction": "python_para_ruby",
+      "identity": {
+        "envelope_version": 1,
+        "crypto_version": 1,
+        "key_generation": 1,
+        "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+        "deposit_uuid": "33445566-7788-499a-abcd-ef0011223305",
+        "object_uuid": "44556677-8899-4aab-bcde-f00112233405",
+        "content_type": 1
+      },
+      "aad": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233054455667788994aabbcdef0011223340501",
+      "nonce": "524630310000000000000005",
+      "plaintext": "00002a000100",
+      "ciphertext": "65a6cae2619d",
+      "tag": "be23e1db932bae7140245bedd945f01f",
+      "envelope": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233054455667788994aabbcdef001122334050152463031000000000000000565a6cae2619dbe23e1db932bae7140245bedd945f01f",
+      "sha256": "5aaf933acd0b049ae76cea6529e56806042845fa6e086d4c31d0de8fc51bd38c"
+    },
+    {
+      "id": "bytes_altos",
+      "direction": "python_para_ruby",
+      "identity": {
+        "envelope_version": 1,
+        "crypto_version": 1,
+        "key_generation": 1,
+        "capsule_uuid": "00112233-4455-4677-8899-aabbccddeeff",
+        "deposit_uuid": "33445566-7788-499a-abcd-ef0011223306",
+        "object_uuid": "44556677-8899-4aab-bcde-f00112233406",
+        "content_type": 1
+      },
+      "aad": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233064455667788994aabbcdef0011223340601",
+      "nonce": "524630310000000000000006",
+      "plaintext": "81ff8000c8",
+      "ciphertext": "93d6672e69",
+      "tag": "ca39759d60149b1cdfe7542903432d44",
+      "envelope": "01010000000100112233445546778899aabbccddeeff334455667788499aabcdef00112233064455667788994aabbcdef001122334060152463031000000000000000693d6672e69ca39759d60149b1cdfe7542903432d44",
+      "sha256": "8c4297fba1997b87a2b2d49a44b2fe8c1086cd6a093d4979d7ccea8cc9da32b5"
+    }
+  ]
+}
