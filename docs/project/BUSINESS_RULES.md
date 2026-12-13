@@ -8,7 +8,7 @@ As regras abaixo constituem a base aprovada, salvo indicação explícita de pro
 - **RN-001:** somente a administração cria cápsulas coletivas. Usuários escolhem entre as disponíveis; conteúdo individual e privado.
 - **RN-002:** capacidade comercial ilimitada; múltiplos depósitos por usuário na mesma cápsula, cada um com identificação própria.
 - **RN-003:** administração define data de abertura, sem horário personalizado inicial e sem prazo comercial máximo predefinido. Horário padrão à meia-noite em America/Sao_Paulo é proposta técnica ainda a ratificar; registrar instantes em UTC.
-- **RN-004:** participação até o penúltimo dia anterior à abertura (referência discutida: 30/12/2027 para abertura 01/01/2028). Horário de corte e pagamentos em trânsito precisam de confirmação.
+- **RN-004:** participação até o penúltimo dia anterior à abertura (referência discutida: 30/12/2027 para abertura 01/01/2028). Aplica-se o calendário de America/Sao_Paulo. Horário de corte e pagamentos em trânsito permanecem na PD-14.
 - **RN-005:** após primeiro depósito pago, data de abertura não pode ser alterada; cápsula não pode ser excluída nem aberta antecipadamente no fluxo normal. Administração pode alterar nome, descrição, capa e preço de novas compras, e suspender novas vendas sem afetar depósitos existentes.
 - **RN-006:** vídeo obrigatório de até 60 segundos; título opcional visível antes da abertura; mensagem opcional protegida até a abertura. Meta de tamanho final 30–40 MB; parâmetros finais dependem do Video Lab.
 - **RN-007:** validação técnica do vídeo, inclusive formato, tamanho, duração, resolução, integridade e segurança do arquivo; sem reconhecimento facial, transcrição, análise por IA ou inspeção humana rotineira.
@@ -58,3 +58,18 @@ As regras abaixo constituem a base aprovada, salvo indicação explícita de pro
 - **RN-027:** minimizar dados: não solicitar CPF, endereço, biometria, geolocalização ou dados de cartão no cadastro; provedor financeiro pode exigir dados próprios, a avaliar.
 - **RN-028:** direitos de consulta, correção, exportação e exclusão devem ser atendidos por fluxos adequados; análise jurídica necessária para conflitos com selamento e retenção.
 - **RN-029:** aprovado exibir quantidade agregada de memórias no catálogo; detalhes visuais e apresentação ficam para Design Studio, sem exposição de identidades/conteúdos.
+
+## Publicação administrativa e ciclo de vida — PD-18
+
+O rascunho exige nome, UUID, autoria e instante da criação. A publicação exige descrição com conteúdo, capa válida e disponível, data futura com prazo civil ainda disponível, preço positivo, moeda, autoria e instante de criação. A primeira publicação é registrada pelo servidor e preservada durante suspensões, retomadas e retorno a rascunho. A moeda fica fixa a partir desse instante. A comercialização real também exige Capsule Key operacional e prontidão homologada.
+
+| Estado | Transições aprovadas |
+| --- | --- |
+| `draft` | Publicar com checklist completo, autorização, prova de senha e TOTP e versão atual. |
+| `published` | Suspender novas participações ou voltar a rascunho sem compromissos. O encerramento futuro conduz a `sales_closed`. |
+| `suspended` | Retomar após revalidar o checklist e o prazo ou voltar a rascunho sem compromissos. A suspensão preserva abertura programada e direitos dos titulares. O encerramento futuro conduz a `sales_closed`. |
+| `sales_closed` | Abertura automática futura conduz a `opened`. Falhas de notificação não interrompem a abertura. |
+| `opened` | Após conclusão de depósitos, prorrogações, retenções e conciliações, o fluxo futuro conduz a `closed`. |
+| `closed` | Ciclo concluído. Exclusões seguem procedimento e autorização próprios. |
+
+Suspensão e retorno a rascunho exigem motivo. Alterações administrativas usam autorização explícita, proteção concorrente e auditoria. Nome, descrição, capa e preço para novas compras podem mudar conforme o estado. Data e retorno a rascunho exigem considerar depósitos existentes, pendências e pagamentos em conciliação. O primeiro depósito pago fixa a data e proíbe retorno a rascunho. A exclusão física poderá ser considerada apenas para rascunhos sem depósitos, transações pendentes ou histórico de compromissos, com autorização específica, reautenticação, auditoria e verificação de dependências. [RF012](../rf/RF012.md)

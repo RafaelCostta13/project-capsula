@@ -26,5 +26,9 @@ Fases 01 e 02 podem avançar independentemente; resultados informam a API e a in
 - F08: homologação integrada, testes de acesso indevido, abertura temporal, criptografia, restauração, perda de cópia e exclusão autorizada.
 - F09: revisão legal e financeira, backups e restauração testados, monitoramento, segurança operacional e aprovação explícita do responsável.
 
+## Homologação progressiva
+
+Os marcos H01 a H08 registram evidências por domínio durante o desenvolvimento. H01 e H02 têm validação parcial em DEV. H03 inclui o RF012 e depende de catálogo e das integrações futuras para conclusão. H08 corresponde à homologação integrada da fase F08. [Plano de homologação](HOMOLOGATION_PLAN.md)
+
 ## Organização dos chats
 Manter este chat para decisões estratégicas. Criar chats por fase/projeto; arquitetura detalhada, banco de dados, backend, design, segurança e infraestrutura podem ter subchats próprios. Usar os seis documentos como fonte de referência e atualizar decisões quando aprovadas. Cada projeto terá seus RFs, AGENTS.md e skills adequadas. Não iniciar implementação neste chat de planejamento.

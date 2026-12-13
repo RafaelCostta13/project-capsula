@@ -1,0 +1,14 @@
+dispatchers:
+  - polling_interval: 1
+    batch_size: 500
+workers:
+  - queues: <%= Rails.env.test? ? '["default", "rf001_probe"]' : (Rails.env.development? ? '"default"' : '"*"') %>
+    threads: <%= Integer(ENV.fetch("JOB_THREADS", "3")) %>
+    processes: <%= Integer(ENV.fetch("JOB_CONCURRENCY", "1")) %>
+    polling_interval: 0.1
+<% if Rails.env.local? %>
+  - queues: "video_validation"
+    threads: 1
+    processes: <%= Integer(ENV.fetch("VIDEO_VALIDATION_PROCESSES", "1")).tap { |count| raise ArgumentError, "VIDEO_VALIDATION_PROCESSES inválido" unless (1..8).cover?(count) } %>
+    polling_interval: 0.1
+<% end %>

@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+role_passwords=(POSTGRES_ADMIN_PASSWORD PUBLIC_DB_PASSWORD ADMIN_DB_PASSWORD WORKER_DB_PASSWORD MIGRATION_DB_PASSWORD PROVISION_DB_PASSWORD)
+for secret in "${role_passwords[@]}"; do
+  if [[ -z ${!secret:-} ]]; then
+    echo "Configure $secret para preparar o PostgreSQL" >&2
+    exit 1
+  fi
+  for compared in "${role_passwords[@]}"; do
+    if [[ $secret != "$compared" && ${!secret} == "${!compared}" ]]; then
+      echo "Configure senhas independentes para os papéis do PostgreSQL" >&2
+      exit 1
+    fi
+  done
+done
+
+export PGPASSWORD="$POSTGRES_ADMIN_PASSWORD"
+psql_args=(--no-psqlrc --host db --port "${DB_PORT:-5432}" --username postgres --set ON_ERROR_STOP=1)
+psql "${psql_args[@]}" --dbname postgres <<'SQL'
+\getenv public_password PUBLIC_DB_PASSWORD
+\getenv admin_password ADMIN_DB_PASSWORD
+\getenv worker_password WORKER_DB_PASSWORD
+\getenv migration_password MIGRATION_DB_PASSWORD
+\getenv provision_password PROVISION_DB_PASSWORD
+
+SELECT format('CREATE ROLE %I', role_name)
+FROM (VALUES ('capsule_public'), ('capsule_admin'), ('capsule_worker'), ('capsule_migrate'), ('capsule_provision')) AS roles(role_name)
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name)
+\gexec
+
+SELECT format('REVOKE %I FROM %I', granted.rolname, recipient.rolname)
+FROM pg_auth_members membership
+JOIN pg_roles granted ON granted.oid = membership.roleid
+JOIN pg_roles recipient ON recipient.oid = membership.member
+WHERE recipient.rolname IN ('capsule_public', 'capsule_admin', 'capsule_worker', 'capsule_migrate', 'capsule_provision')
+\gexec
+
+ALTER ROLE capsule_public LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'public_password';
+ALTER ROLE capsule_admin LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'admin_password';
+ALTER ROLE capsule_worker LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'worker_password';
+ALTER ROLE capsule_migrate LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'migration_password';
+ALTER ROLE capsule_provision LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'provision_password';
+
+SELECT format('CREATE DATABASE %I OWNER capsule_migrate', name)
+FROM (VALUES ('capsule_development'), ('capsule_test')) AS databases(name)
+WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = name)
+\gexec
+
+ALTER DATABASE capsule_development OWNER TO capsule_migrate;
+ALTER DATABASE capsule_test OWNER TO capsule_migrate;
+REVOKE ALL ON DATABASE capsule_development, capsule_test FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision;
+GRANT CONNECT ON DATABASE capsule_development, capsule_test TO capsule_public, capsule_admin, capsule_worker, capsule_provision;
+REVOKE ALL ON DATABASE postgres, template1 FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_migrate;
+SQL
+
+for database in capsule_development capsule_test; do
+  psql "${psql_args[@]}" --dbname "$database" <<'SQL'
+DO $$
+DECLARE
+  item record;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'capsule_dev') THEN
+    EXECUTE format('REVOKE ALL ON DATABASE %I FROM capsule_dev', current_database());
+    FOR item IN SELECT c.relname, c.relkind
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace JOIN pg_roles r ON r.oid = c.relowner
+      WHERE n.nspname = 'public' AND r.rolname = 'capsule_dev' AND c.relkind IN ('r', 'p', 'S')
+      ORDER BY c.relkind <> 'r', c.relname
+    LOOP
+      EXECUTE format('ALTER %s public.%I OWNER TO capsule_migrate',
+        CASE WHEN item.relkind = 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, item.relname);
+    END LOOP;
+  END IF;
+END $$;
+ALTER SCHEMA public OWNER TO pg_database_owner;
+REVOKE ALL ON SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision;
+GRANT USAGE ON SCHEMA public TO capsule_public, capsule_admin, capsule_worker, capsule_provision;
+SQL
+done
+
+psql "${psql_args[@]}" --dbname postgres <<'SQL'
+SELECT 'ALTER ROLE capsule_dev NOLOGIN NOCREATEDB' WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'capsule_dev')
+\gexec
+SQL

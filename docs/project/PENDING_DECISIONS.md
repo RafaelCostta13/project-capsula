@@ -23,9 +23,12 @@ Nenhum item desta lista deve ser tratado como requisito final sem aprovação. P
 | PD-15 | Prorrogação/exclusão | Marco dos 30 dias adicionais, repetição, granularidade, autorização em lote, reautenticação, auditoria e compatibilidade legal | F03 / F05 |
 | PD-16 | Conta | Recuperação sem contatos, proteção do código, TOTP, sessões, verificação de idade e alterações sensíveis | F03 |
 | PD-17 | Notificações | Agrupar múltiplos depósitos, eventual supressão de lembretes após download, intervalos de reenvio, envio a todos os e-mails verificados | F03 / F07 |
-| PD-18 | Publicação | Campos obrigatórios, checklist técnico, estados e regras de transição concorrentes | F03 / F05 |
 | PD-19 | Design | Catálogo, identidade, experiência emocional, detalhes dos indicadores públicos | F04 |
 | PD-20 | Engenharia | Versões exatas, ferramentas de teste, empacotamento offline, contratos e estrutura detalhada de cada repositório | Por fase |
+
+## Decisões aprovadas
+
+**PD-18 — Publicação e ciclo de vida.** O RF012 aprova campos e checklist, estados e transições, regras de edição e exclusão, concorrência e independência entre publicação administrativa e prontidão comercial. DEV/test implementa `draft`, `published` e `suspended`. Encerramento de vendas, abertura e fechamento, verificações de compromissos reais e exclusão física são implementações pendentes. PD-14 continua aberta para o horário de corte, instante de abertura e pagamentos em trânsito. [Regras](BUSINESS_RULES.md) · [ADR](../adr/ADR-011-publicacao-e-capas.md)
 
 ## Propostas numéricas ainda não ratificadas
 - Vídeo original até 500 MB, saída MP4/H.264/AAC, 1080p, 30 FPS, áudio 128 kbps, bitrate de vídeo aproximadamente 4,5 Mbps, máximo final 40 MB; testar no Video Lab. Duração 60 s aprovada; 30–40 MB é meta.

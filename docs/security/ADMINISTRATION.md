@@ -1,0 +1,17 @@
+# Segurança administrativa
+
+O servidor usa um perfil explícito e valida o papel PostgreSQL efetivo antes de aceitar conexões HTTP. O perfil administrativo registra apenas suas rotas privadas e health checks. A API pública carrega somente suas próprias rotas. O processo administrativo tem redes de ingresso e acesso a banco próprias e nenhum acesso a credenciais, dados privados ou fila dos clientes. [Matriz PostgreSQL](../database/POSTGRESQL_ACCESS.md) · [Redes do Compose](https://docs.docker.com/compose/how-tos/networking/)
+
+## Identidade, MFA e autorização
+
+As identidades administrativas têm estados pendente, habilitada e desabilitada. Primeiro acesso requer a senha inicial e uma autorização aleatória operacional de 256 bits, de uso único. A confirmação TOTP ativa a credencial, consome a autorização e troca a senha, sem emitir sessão. TOTP usa o perfil RFC 6238 e chave AES-256-GCM exclusiva da administração. O ciphertext é vinculado ao domínio, titular, registro e finalidade. A indisponibilidade da chave impede nova autenticação. [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)
+
+Sessões completas exigem TOTP. Um código administrativo de recuperação de 128 bits, associado à senha, cria contexto temporário limitado à recuperação do autenticador. O TOTP anterior permanece ativo até a confirmação do novo dispositivo. Os códigos de cliente, administrativos e de recuperação de senha têm persistência e finalidades independentes. Autorizações de gestão são de uso único e vinculadas ao perfil, titular, sessão, credencial e finalidade. O PostgreSQL serializa consumo, revogação e mudanças de credencial.
+
+`identity_reader` autoriza apenas consulta da própria identidade. `security_operator` adiciona alteração da própria senha, troca de autenticador e renovação de códigos. Toda operação protegida exige sessão completa e uma entrada explícita em `Administration::Policy`. RFs futuros devem declarar cada operação e seu papel, com testes de falha e sucesso. O provisionamento de `capsule_operator` concede consulta da própria identidade e as permissões `capsules.read`, `capsules.create` e `capsules.update`. Alterações de abertura, preço e moeda exigem prova `capsule_terms_update` com senha e TOTP. Prova, atualização e evento de auditoria são confirmados na mesma transação. A resposta de consulta limita-se aos metadados do rascunho e ao UUID do criador.
+
+## Auditoria
+
+O PostgreSQL registra ação, desfecho, ator, origem, recurso, instante e UUID de correlação gerado no servidor. A transação da operação sensível inclui seu evento. Negativas relevantes usam a mesma estrutura e o rate limiting limita o volume de falhas. As credenciais operacionais de administração podem inserir registros, com leitura de ID apenas para o retorno do INSERT. A política bloqueia UPDATE, DELETE e TRUNCATE. Operadores privilegiados do PostgreSQL continuam capazes de alterar o armazenamento. Auditoria externa e retenção de produção permanecem pendentes.
+
+Nenhum segredo é inserido nas cargas de auditoria. A entrada de provisionamento não usa argumentos para senha, e a autorização é entregue em terminal fora dos logs retidos pelo serviço. Usuários operacionais permanecem responsáveis por controlar o terminal. A perda das chaves de cifragem TOTP exige restauração segura; a política administrativa continua exigindo MFA em qualquer procedimento futuro. [Operação DEV](../operations/ADMINISTRATION_DEV.md) · [Backlog](../project/TECHNICAL_REVIEW_BACKLOG.md)

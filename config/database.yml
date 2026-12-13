@@ -1,0 +1,32 @@
+<% require "json" %>
+<% if Rails.env.test? && ENV["DATABASE_URL"].to_s != "" %>
+<%   raise "Use as variáveis DB_* para o banco de testes; DATABASE_URL é reservado aos demais ambientes." %>
+<% end %>
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("DB_HOST", "localhost").to_json %>
+  port: <%= Integer(ENV.fetch("DB_PORT", "5432")) %>
+  username: <%= ENV["DB_USER"].to_json %>
+  password: <%= ENV["DB_PASSWORD"].to_json %>
+  pool: <%= Integer(ENV.fetch("DB_POOL", "5")) %>
+  connect_timeout: 2
+  checkout_timeout: 2
+  variables:
+    timezone: UTC
+
+development:
+  <<: *default
+  database: capsule_development
+
+test:
+  <<: *default
+  database: capsule_test
+
+staging:
+  <<: *default
+  database: <%= ENV.fetch("DB_NAME", "").to_json %>
+
+production:
+  <<: *default
+  database: <%= ENV.fetch("DB_NAME", "").to_json %>

@@ -1,0 +1,44 @@
+name: CI
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      RAILS_ENV: test
+    steps:
+      - uses: actions/checkout@v6
+      - name: Preparar credenciais descartáveis do banco
+        run: |
+          source bin/dev-db-env
+          for role in POSTGRES_ADMIN_PASSWORD PUBLIC_DB_PASSWORD ADMIN_DB_PASSWORD WORKER_DB_PASSWORD MIGRATION_DB_PASSWORD PROVISION_DB_PASSWORD; do
+            printf '%s=%s\n' "$role" "${!role}" >> "$GITHUB_ENV"
+          done
+      - name: Construir a imagem e preparar o banco de testes
+        run: |
+          docker compose build app
+          docker compose run --rm bootstrap
+          docker compose run --rm migrate
+      - name: RSpec
+        run: docker compose run --rm -e CI=true migrate bundle exec rspec
+      - name: Segregação efetiva de papéis PostgreSQL
+        run: |
+          docker compose run --rm -T -e PUBLIC_DB_PASSWORD -e ADMIN_DB_PASSWORD -e WORKER_DB_PASSWORD \
+            -e MIGRATION_DB_PASSWORD -e PROVISION_DB_PASSWORD \
+            -v "$PWD/tests/administration/verify_roles.rb:/tmp/verify_roles.rb:ro" migrate bundle exec ruby /tmp/verify_roles.rb
+      - name: RuboCop
+        run: docker compose run --rm --no-deps app bundle exec rubocop
+      - name: Brakeman
+        run: docker compose run --rm --no-deps app bundle exec brakeman -q
+      - name: Auditoria de dependências
+        run: docker compose run --rm --no-deps app bundle exec bundle-audit check --update
+      - name: Validar OpenAPI
+        run: |
+          python3 -m venv "$RUNNER_TEMP/openapi"
+          "$RUNNER_TEMP/openapi/bin/pip" install openapi-spec-validator==0.7.2
+          "$RUNNER_TEMP/openapi/bin/openapi-spec-validator" docs/api/openapi.yaml
+          "$RUNNER_TEMP/openapi/bin/openapi-spec-validator" docs/api/admin.openapi.yaml

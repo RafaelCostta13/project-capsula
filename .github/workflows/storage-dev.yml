@@ -1,0 +1,43 @@
+name: Storage DEV
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'compose*.yaml'
+      - 'infrastructure/storage/**'
+      - 'tests/storage/**'
+      - 'app/services/storage/**'
+      - 'spec/integration/storage/**'
+      - 'spec/services/storage/**'
+      - 'spec/spec_helper.rb'
+      - 'lib/tasks/storage.rake'
+      - 'Gemfile'
+      - 'Gemfile.lock'
+      - '.env.example'
+      - '.github/workflows/storage-dev.yml'
+  pull_request:
+    paths:
+      - 'compose*.yaml'
+      - 'infrastructure/storage/**'
+      - 'tests/storage/**'
+      - 'app/services/storage/**'
+      - 'spec/integration/storage/**'
+      - 'spec/services/storage/**'
+      - 'spec/spec_helper.rb'
+      - 'lib/tasks/storage.rake'
+      - 'Gemfile'
+      - 'Gemfile.lock'
+      - '.env.example'
+      - '.github/workflows/storage-dev.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - run: tests/storage/verify.sh --ruby

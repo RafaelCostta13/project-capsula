@@ -1,0 +1,2 @@
+class AdminRateLimit < ApplicationRecord
+end

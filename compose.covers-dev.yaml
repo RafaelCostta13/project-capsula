@@ -1,0 +1,16 @@
+services:
+  api-internal:
+    environment:
+      COVER_UPLOAD_MAX_BYTES: "${COVER_UPLOAD_MAX_BYTES:-5242880}"
+      COVER_MAX_DIMENSION: "${COVER_MAX_DIMENSION:-4096}"
+      COVER_MAX_PIXELS: "${COVER_MAX_PIXELS:-16777216}"
+    volumes:
+      - thumbnails-private:/var/lib/capsule-thumbnails/private
+      - thumbnails-public:/var/lib/capsule-thumbnails/public
+  migrate:
+    volumes:
+      - thumbnails-private:/var/lib/capsule-thumbnails/private
+      - thumbnails-public:/var/lib/capsule-thumbnails/public
+volumes:
+  thumbnails-private:
+  thumbnails-public:

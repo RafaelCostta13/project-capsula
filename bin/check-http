@@ -1,0 +1,8 @@
+#!/usr/bin/env ruby
+require "net/http"
+
+http = Net::HTTP.new("127.0.0.1", Integer(ENV.fetch("PORT", "3000")), nil)
+http.open_timeout = 1
+http.read_timeout = 3
+http.max_retries = 0
+exit(http.get("/api/v1/health/ready").is_a?(Net::HTTPOK))

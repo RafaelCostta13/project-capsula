@@ -1,0 +1,34 @@
+#!/usr/bin/env ruby
+require "io/console"
+require_relative "../config/environment"
+
+command, email, name, role = ARGV
+unless %w[create reissue disable prune].include?(command) && (command == "prune" || Authentication::LoginEmail.normalize(email))
+  abort "Uso: bin/admin-provision create EMAIL NOME PAPEL | reissue EMAIL | disable EMAIL | prune"
+end
+abort "Operação disponível apenas em DEV/test" unless Rails.env.development? || Rails.env.test?
+
+begin
+  operation = Administration::Provisioning.new
+  if %w[create reissue].include?(command)
+    console = IO.console
+    abort "Use um terminal interativo para entregar a senha e a autorização." unless console&.tty?
+
+    password = console.getpass("Senha inicial: ")
+    confirmation = console.getpass("Repita a senha inicial: ")
+    abort "Senhas não coincidem." unless password && password == confirmation
+
+    token = if command == "create"
+      operation.create(email:, name:, role:, password:)
+    else
+      operation.reissue(email:, password:)
+    end
+    console.puts("Autorização temporária (entregue separadamente da senha): #{token}")
+  elsif command == "disable"
+    operation.disable(email:)
+  else
+    operation.prune
+  end
+rescue ApiProfile::Invalid, Administration::Provisioning::Invalid, ActiveRecord::ActiveRecordError
+  abort "Operação administrativa recusada."
+end

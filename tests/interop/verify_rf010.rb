@@ -20,7 +20,7 @@ module RF010
       raise Rejection, error
     end
 
-    [value].pack("H*")
+    [ value ].pack("H*")
   end
 
   def uuid_bytes(value)
@@ -41,12 +41,12 @@ module RF010
   def aad(identity)
     profile = identity.values_at("envelope_version", "crypto_version", "key_generation")
     kind = identity.fetch("content_type")
-    unless profile.eql?([1, 1, 1]) && [1, 2].any? { |supported| supported.eql?(kind) }
+    unless profile.eql?([ 1, 1, 1 ]) && [ 1, 2 ].any? { |supported| supported.eql?(kind) }
       raise Rejection, "profile"
     end
 
     ids = identity.values_at("capsule_uuid", "deposit_uuid", "object_uuid")
-    profile.pack("CCN") + ids.map { |id| uuid_bytes(id) }.join + [kind].pack("C")
+    profile.pack("CCN") + ids.map { |id| uuid_bytes(id) }.join + [ kind ].pack("C")
   end
 
   def derive(vector)
@@ -125,7 +125,7 @@ module RF010
     assert(key.unpack1("H*") == vectors.fetch("capsule_key"), "hex")
     padded_hex = "00" + "5a" * 31
     assert(binary(padded_hex, size: 32).unpack1("H*") == padded_hex, "hex_com_zero")
-    seen = [project.fetch("nonce")]
+    seen = [ project.fetch("nonce") ]
     vectors.fetch("objects").each do |vector|
       nonce = vector.fetch("nonce")
       assert(!seen.include?(nonce), "nonce_repetido")
@@ -145,15 +145,15 @@ module RF010
     vectors = fixture("rf010-interop-v1.json")
     project = fixture("rf002-v1.json").fetch("project")
     parameters = fixture("rf008-parameters-v1.json")
-    derivations = [project.merge("id" => "rf002")] + vectors.fetch("derivations")
+    derivations = [ project.merge("id" => "rf002") ] + vectors.fetch("derivations")
     return verify_known(vectors, parameters, derivations, project) if args.empty?
 
     case args
-    when ["derive"]
-      puts JSON.generate(derivations.to_h { |v| [v.fetch("id"), derive(v)] })
-    when ["parameters"]
+    when [ "derive" ]
+      puts JSON.generate(derivations.to_h { |v| [ v.fetch("id"), derive(v) ] })
+    when [ "parameters" ]
       puts JSON.generate(parameters)
-    when ["parameters-utf8"]
+    when [ "parameters-utf8" ]
       puts JSON.generate(parameters.merge("master_id" => "geração-teste-α"))
     else
       exchange(args, vectors, parameters)

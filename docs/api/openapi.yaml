@@ -1,0 +1,1991 @@
+openapi: 3.0.3
+info:
+  title: Capsule API
+  version: 1.9.0
+  description: Contrato da API v1 para saúde, identidade, catálogo, depósitos e vídeos temporários.
+  x-administrative-contract: admin.openapi.yaml
+paths:
+  /api/v1/health/live:
+    get:
+      operationId: getLiveness
+      summary: Verifica se a API responde
+      description: Responde sem consultar o PostgreSQL.
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+  /api/v1/health/ready:
+    get:
+      operationId: getReadiness
+      summary: Verifica se a API pode acessar o PostgreSQL
+      description: Consulta o banco da aplicação com prazo de dois segundos.
+      responses:
+        "200":
+          $ref: "#/components/responses/Healthy"
+        "503":
+          description: PostgreSQL indisponível ou prazo da consulta expirado.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [unavailable]
+              example:
+                status: unavailable
+  /api/v1/auth/login:
+    post:
+      operationId: customerLogin
+      summary: Autentica um cliente elegível
+      description: Cria uma nova sessão e revoga a sessão válida anteriormente apresentada. Emite cookies de sessão e CSRF com escopo de host. O navegador deve enviar Origin autorizado, application/json e X-Capsule-Client web. O preflight admite somente esse método e esses dois cabeçalhos.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - in: header
+          name: X-Capsule-Client
+          required: true
+          schema: { type: string, enum: [web] }
+      requestBody:
+        required: true
+        description: UTF-8 com limite de 4096 bytes. A senha recebida tem limite de 72 bytes e o e-mail ASCII até 254 bytes. As credenciais nunca são aceitas pela URL.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254, example: "cliente@example.invalid" }
+                password: { type: string, format: password, minLength: 1, maxLength: 72 }
+      responses:
+        "200": { $ref: "#/components/responses/LoginSuccess" }
+        "202": { $ref: "#/components/responses/MfaPending" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401":
+          description: Credenciais inválidas ou perfil indisponível para login.
+          headers: &noStoreHeaders
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+              example: { error: { code: invalid_credentials, message: "Credenciais inválidas." } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413":
+          description: Corpo acima de 4096 bytes.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+              example: { error: { code: payload_too_large, message: "Requisição excede o limite de tamanho." } }
+        "415":
+          description: Content-Type diferente de application/json.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+              example: { error: { code: unsupported_media_type, message: "Use Content-Type application/json." } }
+        "429":
+          description: Limite temporário por IP ou identidade. O perfil DEV padrão usa 30 e 5 tentativas em janelas de 900 segundos, respectivamente.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Retry-After:
+              description: Segundos até a abertura da próxima janela aplicável.
+              schema: { type: integer, minimum: 1 }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+              example: { error: { code: too_many_attempts, message: "Limite de tentativas atingido." } }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/me:
+    get:
+      operationId: customerIdentity
+      summary: Retorna a identidade da sessão pública válida
+      description: Identidade proveniente exclusivamente do cookie. Um Origin apresentado deve estar autorizado. Em implantação same-site no mesmo hostname, o navegador lê o cookie CSRF separado após recarregar a página.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      responses:
+        "200":
+          description: Identidade mínima do cliente.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerIdentity" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401":
+          description: Sessão ausente, inválida, revogada, expirada ou usuário inelegível.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+              example: { error: { code: authentication_required, message: "Autenticação necessária." } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/logout:
+    delete:
+      operationId: customerLogout
+      summary: Revoga a sessão pública corrente
+      description: Revoga a sessão corrente e limpa os dois cookies. Exige Origin autorizado em todos os casos e X-CSRF-Token quando há sessão ativa elegível. O preflight admite DELETE e X-CSRF-Token. Logout repetido limpa os cookies sem revogar outras sessões.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - in: header
+          name: X-CSRF-Token
+          description: Valor do cookie CSRF separado na sessão corrente. Obrigatório quando há sessão ativa.
+          schema: { type: string, minLength: 43, maxLength: 43, pattern: '^[A-Za-z0-9_-]{43}$' }
+      responses:
+        "204":
+          description: Logout concluído ou cookies ausentes/expirados limpos.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/AuthCookies" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/registration:
+    post:
+      operationId: createRegistration
+      summary: Cria um cadastro pendente
+      description: Disponível apenas em DEV e test habilitados. O servidor registra a declaração de maioridade e cria a conta, os contatos não verificados e a sessão em uma transação. Exige JSON UTF-8 com até 8192 bytes e preflight restrito.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RegistrationClient"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, password, adult_declared, emails, whatsapp]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 150, example: "Cliente Sintético" }
+                password: { type: string, format: password, minLength: 15, maxLength: 72, description: "Máximo de 72 bytes UTF-8." }
+                adult_declared: { type: boolean, enum: [true] }
+                emails: { $ref: "#/components/schemas/RegistrationEmails" }
+                whatsapp: { $ref: "#/components/schemas/RegistrationPhone" }
+      responses:
+        "201": { $ref: "#/components/responses/RegistrationIssued" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RegistrationDisabled" }
+        "409": { $ref: "#/components/responses/RegistrationConflict" }
+        "413": { $ref: "#/components/responses/RegistrationTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RegistrationInvalid" }
+        "429": { $ref: "#/components/responses/RegistrationThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/registration/resume:
+    post:
+      operationId: resumeRegistration
+      summary: Retoma o contexto restrito por e-mail e senha
+      description: Somente DEV/test habilitados. Aceita qualquer e-mail associado a um cadastro pendente ou com contatos verificados. Revoga as sessões restritas anteriores da conta. JSON limitado a 8192 bytes.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RegistrationClient"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254, example: "cliente@example.invalid" }
+                password: { type: string, format: password, minLength: 1, maxLength: 72, description: "Máximo de 72 bytes UTF-8." }
+      responses:
+        "200": { $ref: "#/components/responses/RegistrationIssued" }
+        "202": { $ref: "#/components/responses/MfaPending" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RegistrationUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RegistrationDisabled" }
+        "409": { $ref: "#/components/responses/RegistrationConflict" }
+        "413": { $ref: "#/components/responses/RegistrationTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RegistrationInvalid" }
+        "429": { $ref: "#/components/responses/RegistrationThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/registration/me:
+    get:
+      operationId: getRegistration
+      summary: Consulta o próprio cadastro e o progresso de verificação
+      description: Somente DEV/test habilitados. A representação corresponde à sessão de cadastro. Caso seja enviado Origin, deve ser autorizado.
+      security:
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      responses:
+        "200":
+          description: Cadastro e progresso vinculados à sessão restrita.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RegistrationUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RegistrationDisabled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/registration/contacts:
+    patch:
+      operationId: updateRegistrationContacts
+      summary: Corrige contatos não verificados
+      description: Somente DEV/test habilitados. Envie a versão retornada pelo cadastro, a senha e uma ou ambas as alterações. E-mails são substituídos como conjunto, preservando contatos verificados e IDs de contatos mantidos. Após sucesso, a versão aumenta e as sessões anteriores são revogadas. Um pedido desatualizado recebe 409 com sessão ainda elegível ou 401 com sessão já revogada. JSON limitado a 8192 bytes.
+      security:
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RegistrationCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, version]
+              anyOf:
+                - required: [emails]
+                - required: [whatsapp]
+              properties:
+                password: { type: string, format: password, minLength: 1, maxLength: 72, description: "Máximo de 72 bytes UTF-8." }
+                version: { type: integer, format: int64, minimum: 0, maximum: 9223372036854775806 }
+                emails: { $ref: "#/components/schemas/RegistrationEmails" }
+                whatsapp: { $ref: "#/components/schemas/RegistrationPhone" }
+      responses:
+        "200": { $ref: "#/components/responses/RegistrationIssued" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RegistrationUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RegistrationDisabled" }
+        "409": { $ref: "#/components/responses/RegistrationConflict" }
+        "413": { $ref: "#/components/responses/RegistrationTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RegistrationInvalid" }
+        "429": { $ref: "#/components/responses/RegistrationThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/registration/session:
+    delete:
+      operationId: closeRegistrationSession
+      summary: Encerra a sessão restrita corrente
+      description: Somente DEV/test habilitados. Logout idempotente. O cabeçalho X-CSRF-Token é obrigatório quando a sessão apresentada ainda está válida.
+      security:
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - name: X-CSRF-Token
+          in: header
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+      responses:
+        "204":
+          description: Sessão restrita encerrada e cookies limpos.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/RegistrationCookies" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RegistrationDisabled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/registration/verifications:
+    post:
+      operationId: issueContactVerification
+      summary: Solicita ou reenvia um código para um contato do cadastro
+      description: Disponível em DEV/test com cadastro e verificação habilitados. O destinatário é o contato pendente da sessão restrita. Aceita JSON UTF-8 de até 8192 bytes. Uma nova emissão revoga o desafio anterior. A aceitação em fila indica somente que o envio simulado será processado.
+      security:
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RegistrationCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [channel, contact_id]
+              properties:
+                channel: { type: string, enum: [email, whatsapp] }
+                contact_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' }
+      responses:
+        "202":
+          description: Envio simulado enfileirado.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification]
+                properties:
+                  verification:
+                    type: object
+                    required: [id, expires_at]
+                    properties:
+                      id: { type: string, format: uuid }
+                      expires_at: { type: string, format: date-time }
+        "404":
+          description: Verificação desabilitada ou contato não encontrado na conta.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+        "422": { $ref: "#/components/responses/RegistrationInvalid" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RegistrationUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/RegistrationConflict" }
+        "413": { $ref: "#/components/responses/RegistrationTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "429": { $ref: "#/components/responses/RegistrationThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/registration/verifications/{id}/confirm:
+    post:
+      operationId: confirmContactVerification
+      summary: Confirma um código enviado para um contato do cadastro
+      description: Disponível em DEV/test com cadastro e verificação habilitados. Envie o código em string para preservar zeros à esquerda. Exige desafio entregue, corrente, dentro da validade e do limite de tentativas. A conclusão de todos os contatos mantém a sessão restrita. Aceita JSON UTF-8 de até 8192 bytes.
+      security:
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RegistrationCsrf"
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        "200":
+          description: Contato verificado e progresso persistido.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Registration" }
+        "404": { $ref: "#/components/responses/RegistrationDisabled" }
+        "422":
+          description: Corpo inválido ou código não confirmável. O código de erro invalid_verification é compartilhado entre desafio ausente, alheio, expirado, revogado, consumido, ainda não entregue, incorreto ou já concluído.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RegistrationUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/RegistrationConflict" }
+        "413": { $ref: "#/components/responses/RegistrationTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "429": { $ref: "#/components/responses/RegistrationThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/recovery:
+    post:
+      operationId: startPasswordRecovery
+      summary: Abre contexto temporário de recuperação
+      description: DEV/test habilitado. A resposta é igual para e-mails elegíveis, inelegíveis ou desconhecidos. A abertura não procura a conta nem envia mensagem. JSON UTF-8 de até 4096 bytes.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RegistrationClient"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254, example: cliente@example.invalid }
+      responses:
+        "202":
+          description: Contexto temporário criado.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/RecoveryCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryAccepted" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RecoveryDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RecoveryInvalid" }
+        "429": { $ref: "#/components/responses/RecoveryThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/recovery/challenges:
+    post:
+      operationId: issuePasswordRecoveryChallenge
+      summary: Solicita código temporário para e-mail informado
+      description: Use primeiro o endereço fornecido na abertura. Após comprová-lo, informe um segundo e-mail verificado da mesma conta se escolher esse método. 202 mantém a forma da resposta quando não há envio. JSON UTF-8 de até 4096 bytes.
+      security:
+        - RecoverySession: []
+        - LocalRecoverySession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254, example: cliente@example.invalid }
+      responses:
+        "202":
+          description: Solicitação aceita. O UUID pode representar uma emissão que não ocorreu.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryChallenge" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RecoveryDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RecoveryInvalid" }
+        "429": { $ref: "#/components/responses/RecoveryThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/recovery/challenges/{id}/confirm:
+    post:
+      operationId: confirmPasswordRecoveryChallenge
+      summary: Comprova controle de um e-mail
+      description: Código temporário de seis dígitos, aceito uma única vez para o desafio entregue da solicitação atual. JSON UTF-8 de até 4096 bytes.
+      security:
+        - RecoverySession: []
+        - LocalRecoverySession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        "204":
+          description: E-mail comprovado nesta solicitação.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RecoveryDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RecoveryInvalid" }
+        "429": { $ref: "#/components/responses/RecoveryThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/recovery/complete:
+    post:
+      operationId: completePasswordRecovery
+      summary: Redefine a senha após comprovar os fatores
+      description: Sem personal_code exige duas provas distintas. Com personal_code exige a prova do e-mail inicial e o código pessoal vigente. Revoga sessões e solicitações anteriores sem emitir sessão normal. JSON UTF-8 de até 4096 bytes.
+      security:
+        - RecoverySession: []
+        - LocalRecoverySession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password: { type: string, format: password, minLength: 15, maxLength: 72, description: "Máximo de 72 bytes UTF-8." }
+                personal_code: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true }
+      responses:
+        "204":
+          description: Senha redefinida e cookies de recuperação limpos.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/RecoveryCookies" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RecoveryDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RecoveryInvalid" }
+        "429": { $ref: "#/components/responses/RecoveryThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/recovery/code/challenges:
+    post:
+      operationId: issuePersonalRecoveryCodeChallenge
+      summary: Solicita prova exclusiva para emitir código pessoal
+      description: Requer sessão normal elegível ou sessão de cadastro em contacts_verified. O envio usa o e-mail verificado do titular. O desafio fica vinculado à sessão que o iniciou. JSON UTF-8 de até 4096 bytes.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254, example: cliente@example.invalid }
+      responses:
+        "202":
+          description: Emissão simulada enfileirada.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryChallenge" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RecoveryDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RecoveryInvalid" }
+        "429": { $ref: "#/components/responses/RecoveryThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/recovery/code:
+    post:
+      operationId: issuePersonalRecoveryCode
+      summary: Emite ou substitui o código pessoal de uso único
+      description: Requer a mesma sessão da emissão do desafio, a senha atual e o código temporário entregue. Este ponto deverá integrar a exigência de MFA quando disponível. O valor é retornado somente nesta resposta. JSON UTF-8 de até 4096 bytes.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [challenge_id, code, password]
+              properties:
+                challenge_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' }
+                code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                password: { type: string, format: password, minLength: 1, maxLength: 72, description: "Máximo de 72 bytes UTF-8." }
+                mfa_proof: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true, description: 'Obrigatório com MFA ativo. Prova recente e de uso único emitida para a mesma sessão e finalidade.' }
+      responses:
+        "201":
+          description: Código pessoal emitido. Guarde o valor em local seguro.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonalRecoveryCode" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/RecoveryDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/RecoveryInvalid" }
+        "429": { $ref: "#/components/responses/RecoveryThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa:
+    get:
+      operationId: getCustomerMfa
+      summary: Consulta estado e saldo de códigos
+      description: Requer sessão normal elegível ou sessão restrita de cadastro com contatos verificados. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      responses:
+        "200":
+          description: Estado e saldo de códigos vigentes.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MfaStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/email_challenges:
+    post:
+      operationId: issueMfaEmailChallenge
+      summary: Solicita prova de e-mail
+      description: Use mfa_setup para configuração ou mfa_disable para desativação. A prova pertence à sessão que solicitou o envio simulado. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, purpose]
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254, example: cliente@example.invalid }
+                purpose: { type: string, enum: [mfa_setup, mfa_disable] }
+      responses:
+        "202":
+          description: Envio simulado enfileirado.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryChallenge" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/setup:
+    post:
+      operationId: startMfaSetup
+      summary: Gera segredo de configuração pendente
+      description: Requer senha atual e PIN de e-mail da finalidade mfa_setup. Exibe Base32 e URI otpauth somente nesta resposta. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, challenge_id, code]
+              properties:
+                password: { type: string, format: password, writeOnly: true, maxLength: 72, minLength: 1, description: 'Senha atual com limite de 72 bytes UTF-8.' }
+                challenge_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' }
+                code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        "201":
+          description: Configuração pendente, vinculada à sessão.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MfaSetup" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/setup/confirm:
+    post:
+      operationId: confirmMfaSetup
+      summary: Confirma configuração ou substituição
+      description: Use o TOTP do segredo pendente. A operação revoga sessões e contextos anteriores e exibe códigos novos uma vez. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [setup_id, totp]
+              properties:
+                setup_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' }
+                totp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        "201":
+          description: MFA configurado. Nova autenticação obrigatória.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/MfaTransmissionCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MfaCodes" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/replacement:
+    post:
+      operationId: startMfaReplacement
+      summary: Autoriza novo autenticador
+      description: Requer senha e TOTP da credencial atual ou código MFA vigente. O dispositivo anterior permanece ativo até a confirmação do novo segredo. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              oneOf:
+                - required: [totp]
+                - required: [mfa_recovery_code]
+              properties:
+                password: { type: string, format: password, writeOnly: true, maxLength: 72, minLength: 1, description: 'Senha atual com limite de 72 bytes UTF-8.' }
+                totp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                mfa_recovery_code: { type: string, pattern: '^mfa-[0-9a-f]{32}$', writeOnly: true }
+      responses:
+        "201":
+          description: Substituição pendente.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MfaSetup" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/recovery_codes:
+    post:
+      operationId: renewMfaRecoveryCodes
+      summary: Renova os códigos de recuperação MFA
+      description: Requer a senha atual e TOTP. Revoga os códigos anteriores, envia aviso simulado e retorna os novos códigos uma vez. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, totp]
+              properties:
+                password: { type: string, format: password, writeOnly: true, maxLength: 72, minLength: 1, description: 'Senha atual com limite de 72 bytes UTF-8.' }
+                totp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        "201":
+          description: Novo conjunto de dez códigos.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MfaCodes" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/disable:
+    post:
+      operationId: disableCustomerMfa
+      summary: Desativa MFA de cliente
+      description: Requer senha atual, TOTP da credencial ativa e PIN de e-mail da finalidade mfa_disable. Revoga todas as sessões e contextos do titular. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, challenge_id, code, totp]
+              properties:
+                password: { type: string, format: password, writeOnly: true, maxLength: 72, minLength: 1, description: 'Senha atual com limite de 72 bytes UTF-8.' }
+                challenge_id: { type: string, format: uuid, pattern: '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' }
+                code: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                totp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        "204":
+          description: MFA desativado. Nova autenticação obrigatória.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/MfaTransmissionCookies" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/proofs:
+    post:
+      operationId: issueRecentMfaProof
+      summary: Emite prova recente e consumível de TOTP
+      description: A prova pertence à mesma sessão, credencial e finalidade. O propósito suportado autoriza a emissão de código pessoal de recuperação de senha. Disponível somente em DEV/test habilitados.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+        - RegistrationSession: []
+        - LocalRegistrationSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose, totp]
+              properties:
+                purpose: { type: string, enum: [password_recovery_code] }
+                totp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+      responses:
+        "201":
+          description: Prova temporária. Envie mfa_proof no corpo da operação autorizada.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MfaProof" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/auth/mfa/complete:
+    post:
+      operationId: completeCustomerMfa
+      summary: Conclui login ou retomada após o segundo fator
+      description: Requer o cookie e o CSRF intermediários. Aceita um TOTP ou um código de recuperação de MFA. Emite somente a sessão correspondente à autenticação original. Disponível somente em DEV/test habilitados.
+      security:
+        - MfaContext: []
+        - LocalMfaContext: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/RecoveryCsrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 de até 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              oneOf:
+                - required: [totp]
+                - required: [mfa_recovery_code]
+              properties:
+                totp: { type: string, pattern: '^[0-9]{6}$', writeOnly: true }
+                mfa_recovery_code: { type: string, pattern: '^mfa-[0-9a-f]{32}$', writeOnly: true }
+      responses:
+        "200":
+          description: Sessão normal ou restrita, com encerramento do contexto intermediário.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            Set-Cookie: { $ref: "#/components/headers/MfaTransmissionCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MfaSignIn" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/RecoveryUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/MfaDisabled" }
+        "413": { $ref: "#/components/responses/RecoveryTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/MfaInvalid" }
+        "429": { $ref: "#/components/responses/MfaThrottled" }
+        "503": { $ref: "#/components/responses/AuthUnavailable" }
+  /api/v1/capsules:
+    get:
+      operationId: listPublicCapsules
+      summary: Lista cápsulas visíveis
+      description: Consulta anônima. Inclui published e suspended. Filtros com limites inclusivos e paginação com desempate por UUID na direção escolhida. Cota de 30 consultas por IP em uma janela fixa de 60 segundos.
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+        - name: q
+          in: query
+          description: Trecho literal de nome, sem distinção de caixa. Espaços nas extremidades são removidos.
+          schema: { type: string, minLength: 1, maxLength: 150 }
+        - name: opening_date
+          in: query
+          description: Data civil de abertura exata. Use sem os parâmetros de intervalo.
+          schema: { type: string, format: date }
+        - name: opening_from
+          in: query
+          description: Limite inferior inclusivo de abertura. Pode ser usado sozinho ou com opening_to.
+          schema: { type: string, format: date }
+        - name: opening_to
+          in: query
+          description: Limite superior inclusivo de abertura. Deve ser igual ou posterior a opening_from quando os dois forem informados.
+          schema: { type: string, format: date }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [opening_date, name, price_cents], default: opening_date }
+        - name: direction
+          in: query
+          schema: { type: string, enum: [asc, desc], default: asc }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        "200":
+          description: Página de metadados públicos. Query string com até 4096 bytes.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicCapsuleList" }
+        "400": { $ref: "#/components/responses/CatalogInvalidRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/CatalogInvalidQuery" }
+        "429": { $ref: "#/components/responses/CatalogThrottled" }
+        "503": { $ref: "#/components/responses/CatalogUnavailable" }
+  /api/v1/capsules/{id}:
+    parameters:
+      - $ref: "#/components/parameters/PublicCapsuleId"
+    get:
+      operationId: getPublicCapsule
+      summary: Consulta uma cápsula visível
+      description: Consulta anônima com as mesmas regras de visibilidade da listagem. Cota de 120 consultas por IP e minuto.
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+      responses:
+        "200":
+          description: Metadados públicos da cápsula.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [capsule]
+                properties:
+                  capsule: { $ref: "#/components/schemas/PublicCapsule" }
+        "400": { $ref: "#/components/responses/CatalogInvalidRequest" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/CatalogNotFound" }
+        "429": { $ref: "#/components/responses/CatalogThrottled" }
+        "503": { $ref: "#/components/responses/CatalogUnavailable" }
+
+  /api/v1/deposits:
+    get:
+      operationId: listDeposits
+      summary: Lista depósitos do titular
+      description: Ordenação decrescente por data de criação e UUID. Aceita até 4096 bytes de query string.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+        - name: capsule_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        "200":
+          description: Página privada de depósitos.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DepositList" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/DepositInvalid" }
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+    post:
+      operationId: createDeposit
+      summary: Inicia um depósito em DEV ou TEST
+      description: Cria um rascunho para uma cápsula publicada dentro do prazo civil de America/Sao_Paulo. O rascunho não confirma compra, reserva ou selamento.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CustomerCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [capsule_id]
+              properties:
+                capsule_id: { type: string, format: uuid }
+                title: { $ref: "#/components/schemas/DepositTitle" }
+      responses:
+        "201": { $ref: "#/components/responses/DepositMetadata" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DepositCreationNotFound" }
+        "409": { $ref: "#/components/responses/DepositConflict" }
+        "413": { $ref: "#/components/responses/DepositTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/DepositInvalid" }
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+  /api/v1/deposits/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDeposit
+      summary: Consulta um depósito do titular
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+      responses:
+        "200": { $ref: "#/components/responses/DepositMetadata" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DepositNotFound" }
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+    patch:
+      operationId: updateDepositTitle
+      summary: Atualiza o título de um depósito em rascunho
+      description: Envie null para remover o título.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CustomerCsrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { $ref: "#/components/schemas/DepositTitle" }
+      responses:
+        "200": { $ref: "#/components/responses/DepositMetadata" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DepositNotFound" }
+        "409": { $ref: "#/components/responses/DepositConflict" }
+        "413": { $ref: "#/components/responses/DepositTooLarge" }
+        "415": { $ref: "#/components/responses/RegistrationInvalidMedia" }
+        "422": { $ref: "#/components/responses/DepositInvalid" }
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+
+  /api/v1/deposits/{deposit_id}/video:
+    parameters:
+      - name: deposit_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getDepositVideo
+      summary: Consulta metadados do vídeo temporário do titular em DEV ou TEST
+      description: Os campos da análise são nulos até estarem disponíveis. O estado validated indica aprovação técnica inicial.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+      responses:
+        "200": { $ref: "#/components/responses/DepositVideoMetadata" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DepositVideoNotFound" }
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+    put:
+      operationId: putDepositVideo
+      summary: Envia ou substitui o vídeo temporário do titular em DEV ou TEST
+      description: |
+        Exige depósito em rascunho e cápsula publicada dentro da janela civil de participação.
+        Aceita um arquivo de 1 a 67108864 bytes e até 65536 bytes adicionais de enquadramento multipart.
+        A API identifica assinaturas básicas de MP4, QuickTime ou WebM pelos bytes iniciais.
+        A confirmação do upload inicia a expiração em 24 horas e a análise assíncrona.
+        O estado inicial da resposta é uploaded. Consulte o resultado posteriormente pelo GET.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CustomerCsrf"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [video]
+              properties:
+                video:
+                  type: string
+                  format: binary
+      responses:
+        "200": { $ref: "#/components/responses/DepositVideoUploaded" }
+        "201": { $ref: "#/components/responses/DepositVideoUploaded" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DepositNotFound" }
+        "409": { $ref: "#/components/responses/DepositVideoConflict" }
+        "413": { $ref: "#/components/responses/DepositVideoTooLarge" }
+        "415": { $ref: "#/components/responses/DepositVideoInvalidMedia" }
+        "422": { $ref: "#/components/responses/DepositVideoInvalid" }
+        "503": { $ref: "#/components/responses/DepositVideoUnavailable" }
+
+  /api/v1/deposits/{deposit_id}/video/validation:
+    parameters:
+      - name: deposit_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: requestDepositVideoValidation
+      summary: Solicita nova análise técnica do vídeo vigente em DEV ou TEST
+      description: |
+        Envie a requisição com corpo vazio. Exige depósito em rascunho e vídeo uploaded ou com falha técnica.
+        Uma execução interrompida pode ser recuperada depois de encerrada pela fila e transcorrido o prazo operacional.
+        Solicitações manuais aceitas têm intervalo mínimo de 60 segundos por UUID e preservam a expiração.
+      security:
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CustomerCsrf"
+      responses:
+        "202":
+          description: Validação agendada. Consulte o estado no GET do vídeo.
+          headers: *noStoreHeaders
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DepositVideoNotFound" }
+        "409":
+          description: Estado inelegível, validação em curso ou intervalo mínimo ainda vigente.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+              example: { error: { code: deposit_conflict, message: "Não foi possível realizar a operação no estado atual." } }
+        "503":
+          description: Validação temporariamente indisponível ou falha de acesso aos depósitos.
+          headers: *noStoreHeaders
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+              example: { error: { code: video_validation_unavailable, message: "Validação de vídeo temporariamente indisponível." } }
+
+components:
+  securitySchemes:
+    MfaContext:
+      type: apiKey
+      in: cookie
+      name: __Host-capsule_mfa_session
+      description: Contexto intermediário HTTPS, sem autorização para outros recursos.
+    LocalMfaContext:
+      type: apiKey
+      in: cookie
+      name: capsule_mfa_session_dev
+      description: Contexto intermediário limitado ao HTTP local autorizado.
+    RecoverySession:
+      type: apiKey
+      in: cookie
+      name: __Host-capsule_recovery_session
+      description: Contexto temporário de redefinição de senha via HTTPS.
+    LocalRecoverySession:
+      type: apiKey
+      in: cookie
+      name: capsule_recovery_session_dev
+      description: Contexto de redefinição via HTTP local autorizado.
+    RegistrationSession:
+      type: apiKey
+      in: cookie
+      name: __Host-capsule_registration_session
+      description: Sessão restrita de cadastro em HTTPS. Token opaco Secure, HttpOnly e independente do login normal.
+    LocalRegistrationSession:
+      type: apiKey
+      in: cookie
+      name: capsule_registration_session_dev
+      description: Variante restrita ao HTTP local explicitamente autorizado.
+    CustomerSession:
+      type: apiKey
+      in: cookie
+      name: __Host-capsule_session
+      description: Token opaco público, Secure, HttpOnly e SameSite=Lax. A API não aceita alternativa Bearer.
+    LocalCustomerSession:
+      type: apiKey
+      in: cookie
+      name: capsule_session_dev
+      description: Variante HttpOnly usada exclusivamente no HTTP local explicitamente autorizado.
+  parameters:
+    CustomerCsrf:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      description: Valor do cookie CSRF da sessão normal do cliente.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    CatalogOrigin:
+      name: Origin
+      in: header
+      description: Quando enviado, deve pertencer à lista de origens públicas autorizadas.
+      schema: { type: string }
+    PublicCapsuleId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RecoveryCsrf:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      description: Valor do cookie CSRF da sessão que autoriza a operação.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    RegistrationClient:
+      in: header
+      name: X-Capsule-Client
+      required: true
+      schema: { type: string, enum: [web] }
+    RegistrationCsrf:
+      in: header
+      name: X-CSRF-Token
+      required: true
+      description: Valor do cookie CSRF de cadastro no mesmo hostname.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    Origin:
+      in: header
+      name: Origin
+      required: true
+      description: Origem exata autorizada. Valor ausente ou null é rejeitado nas operações que alteram estado.
+      schema: { type: string, example: "http://localhost:5173" }
+  schemas:
+    DepositVideoUploaded:
+      type: object
+      additionalProperties: false
+      required: [id, deposit_id, byte_size, content_type, status, uploaded_at, expires_at]
+      properties: &depositVideoProperties
+        id: { type: string, format: uuid }
+        deposit_id: { type: string, format: uuid }
+        byte_size: { type: integer, format: int64, minimum: 1, maximum: 67108864 }
+        content_type: { type: string, enum: [video/mp4, video/quicktime, video/webm] }
+        status:
+          type: string
+          enum: [uploaded]
+          description: Upload confirmado no storage.
+        uploaded_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    DepositVideo:
+      type: object
+      additionalProperties: false
+      required: [id, deposit_id, byte_size, content_type, status, uploaded_at, expires_at,
+        duration_ms, width, height, video_codec, audio_codec, frame_rate, container_format, validated_at, validation_error_code]
+      properties:
+        <<: *depositVideoProperties
+        status: { type: string, enum: [uploaded, validating, validated, rejected, validation_failed] }
+        duration_ms: { type: integer, format: int64, nullable: true, minimum: 1, maximum: 60000 }
+        width: { type: integer, nullable: true, minimum: 1 }
+        height: { type: integer, nullable: true, minimum: 1 }
+        video_codec: { type: string, nullable: true, maxLength: 64 }
+        audio_codec: { type: string, nullable: true, maxLength: 64 }
+        frame_rate: { type: number, nullable: true, minimum: 0.000001, maximum: 999999.999999 }
+        container_format: { type: string, nullable: true, enum: [mp4, mov, webm, null] }
+        validated_at: { type: string, format: date-time, nullable: true }
+        validation_error_code:
+          type: string
+          nullable: true
+          enum: [null, invalid_container, invalid_media, duration_unavailable, duration_exceeded, invalid_duration,
+            video_stream_missing, invalid_video_dimensions, video_codec_unavailable, storage_unavailable, storage_object_missing,
+            storage_size_mismatch, probe_unavailable, probe_timeout, probe_resource_limit, probe_output_invalid,
+            validation_interrupted, validation_enqueue_failed, validation_internal_error]
+    DepositTitle:
+      type: string
+      nullable: true
+      maxLength: 150
+      description: Texto simples para apresentação com escape. O caractere NUL é inválido.
+      example: "Memória sintética"
+    Deposit:
+      type: object
+      additionalProperties: false
+      required: [id, capsule_id, title, status, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        capsule_id: { type: string, format: uuid }
+        title: { $ref: "#/components/schemas/DepositTitle" }
+        status: { type: string, enum: [draft] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    DepositList:
+      type: object
+      additionalProperties: false
+      required: [deposits, pagination]
+      properties:
+        deposits:
+          type: array
+          items: { $ref: "#/components/schemas/Deposit" }
+        pagination:
+          type: object
+          additionalProperties: false
+          required: [page, per_page, has_more]
+          properties:
+            page: { type: integer, minimum: 1, maximum: 1000 }
+            per_page: { type: integer, minimum: 1, maximum: 100 }
+            has_more: { type: boolean }
+    PublicCapsule:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, cover_url, price_cents, currency, opening_date, last_participation_date, state, participation_window_available, commercial_available]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 150 }
+        description:
+          type: string
+          maxLength: 4096
+          description: Conteúdo textual simples.
+        cover_url:
+          type: string
+          description: Referência HTTP para a thumbnail estática vigente, versionada por UUID de arquivo. Pode ser relativa à origem pública ou absoluta em DEV.
+          example: /thumbnails/59c616fe-d005-4eb1-9e4c-0a177ca0eb2f.webp
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Centavos exatos no JSON. Consumidores JavaScript precisam preservar a precisão acima de Number.MAX_SAFE_INTEGER. Contrato definitivo em revisão RT-032.
+        currency: { type: string, enum: [BRL] }
+        opening_date: { type: string, format: date }
+        last_participation_date:
+          type: string
+          format: date
+          description: Abertura menos dois dias no calendário de America/Sao_Paulo.
+        state: { type: string, enum: [published, suspended] }
+        participation_window_available:
+          type: boolean
+          description: Inclui a última data civil de participação. Independe da suspensão e da disponibilidade comercial.
+        commercial_available:
+          type: boolean
+          enum: [false]
+    PublicCapsuleList:
+      type: object
+      required: [capsules, pagination]
+      properties:
+        capsules:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PublicCapsule" }
+        pagination:
+          type: object
+          required: [page, per_page, has_more]
+          properties:
+            page: { type: integer, minimum: 1, maximum: 1000 }
+            per_page: { type: integer, minimum: 1, maximum: 100 }
+            has_more: { type: boolean }
+    MfaStatus:
+      type: object
+      required: [mfa]
+      properties:
+        mfa:
+          type: object
+          required: [enabled, recovery_codes_remaining]
+          properties:
+            enabled: { type: boolean }
+            recovery_codes_remaining: { type: integer, minimum: 0, maximum: 10 }
+    MfaSetup:
+      type: object
+      required: [setup]
+      properties:
+        setup:
+          type: object
+          required: [id, secret, otpauth_uri, expires_at]
+          properties:
+            id: { type: string, format: uuid }
+            secret: { type: string, pattern: '^[A-Z2-7]{32}$' }
+            otpauth_uri: { type: string }
+            expires_at: { type: string, format: date-time }
+    MfaCodes:
+      type: object
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, pattern: '^mfa-[0-9a-f]{32}$' }
+    MfaProof:
+      type: object
+      required: [mfa_proof]
+      properties:
+        mfa_proof: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    MfaSignIn:
+      oneOf:
+        - $ref: "#/components/schemas/CustomerIdentity"
+        - $ref: "#/components/schemas/Registration"
+    RecoveryAccepted:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [accepted] }
+    RecoveryChallenge:
+      type: object
+      required: [challenge]
+      properties:
+        challenge:
+          type: object
+          required: [id]
+          properties:
+            id: { type: string, format: uuid }
+    PersonalRecoveryCode:
+      type: object
+      required: [recovery_code]
+      properties:
+        recovery_code: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    RegistrationEmails:
+      type: array
+      minItems: 2
+      maxItems: 5
+      uniqueItems: true
+      description: Endereços ASCII distintos após normalização. Parte local de até 64 bytes.
+      items: { type: string, maxLength: 254 }
+      example: ["cliente+tag@example.invalid", "alternativo@example.invalid"]
+    RegistrationPhone:
+      type: string
+      pattern: '^\+[1-9][0-9]{1,14}$'
+      example: "+12025550101"
+    Registration:
+      type: object
+      required: [registration]
+      properties:
+        registration:
+          type: object
+          required: [user_id, name, status, adult_declared, version, contacts]
+          properties:
+            user_id: { type: string, format: uuid }
+            name: { type: string, example: "Cliente Sintético" }
+            status: { type: string, enum: [pending_verification, contacts_verified] }
+            adult_declared: { type: boolean }
+            version: { type: integer, format: int64, minimum: 0 }
+            contacts:
+              type: object
+              required: [emails, whatsapp]
+              properties:
+                emails:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, email, verified]
+                    properties:
+                      id: { type: string, format: uuid }
+                      email: { type: string, example: "cliente@example.invalid" }
+                      verified: { type: boolean }
+                whatsapp:
+                  type: object
+                  nullable: true
+                  required: [id, phone_number, verified]
+                  properties:
+                    id: { type: string, format: uuid }
+                    phone_number: { $ref: "#/components/schemas/RegistrationPhone" }
+                    verified: { type: boolean }
+    CustomerIdentity:
+      type: object
+      required: [user]
+      additionalProperties: false
+      properties:
+        user:
+          type: object
+          required: [id, name]
+          additionalProperties: false
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string, example: "Cliente Sintético" }
+    AuthError:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code: { type: string }
+            message: { type: string }
+  headers:
+    MfaTransmissionCookies:
+      description: Encerramento do contexto intermediário e emissão ou remoção dos cookies de autenticação conforme a operação.
+      schema: { type: string }
+    MfaPendingCookies:
+      description: Contexto HttpOnly e CSRF acessível no mesmo hostname. HTTPS usa __Host-capsule_mfa_session e __Host-capsule_mfa_csrf. HTTP local usa capsule_mfa_session_dev e capsule_mfa_csrf_dev.
+      schema: { type: string }
+    RecoveryCookies:
+      description: Sessão HttpOnly e CSRF legível. Em HTTPS os nomes são __Host-capsule_recovery_session e __Host-capsule_recovery_csrf. Em HTTP local autorizado são capsule_recovery_session_dev e capsule_recovery_csrf_dev. Path=/ e SameSite=Lax.
+      schema: { type: string }
+    RegistrationCookies:
+      description: Cookies host-only de sessão HttpOnly e CSRF legível. HTTPS usa __Host-capsule_registration_session e __Host-capsule_registration_csrf. HTTP local autorizado usa capsule_registration_session_dev e capsule_registration_csrf_dev.
+      schema: { type: string }
+    NoStore:
+      description: Proíbe cache de respostas sensíveis.
+      schema: { type: string, enum: [no-store] }
+    AuthCookies:
+      description: Dois cabeçalhos Set-Cookie, um de sessão HttpOnly e outro de CSRF legível no hostname compartilhado. Ambos são host-only, Path=/ e SameSite=Lax. Em HTTPS usam Secure e os nomes __Host-capsule_session e __Host-capsule_csrf. Em HTTP local autorizado usam capsule_session_dev e capsule_csrf_dev.
+      schema: { type: string }
+    RequestId:
+      description: Identificador da requisição.
+      schema:
+        type: string
+  responses:
+    DepositVideoMetadata:
+      description: Metadados privados e resultado disponível da validação do vídeo temporário.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [video]
+            properties:
+              video: { $ref: "#/components/schemas/DepositVideo" }
+    DepositVideoUploaded:
+      description: Upload confirmado. A primeira gravação retorna 201 e a substituição retorna 200.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [video]
+            properties:
+              video: { $ref: "#/components/schemas/DepositVideoUploaded" }
+    DepositVideoNotFound:
+      description: Mesmo erro para depósito inexistente, de outro titular ou sem vídeo vigente.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: not_found, message: "Recurso não encontrado." } }
+    DepositVideoConflict:
+      description: O código deposit_conflict identifica inelegibilidade e deposit_video_conflict identifica alteração concorrente do vídeo.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: deposit_video_conflict, message: "O vídeo foi alterado durante o envio." } }
+    DepositVideoTooLarge:
+      description: Arquivo acima de 64 MiB ou requisição acima de 64 MiB mais 64 KiB de enquadramento.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: payload_too_large, message: "Requisição excede o limite de tamanho." } }
+    DepositVideoInvalidMedia:
+      description: Tipo de requisição diferente de multipart/form-data.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: unsupported_media_type, message: "Use Content-Type multipart/form-data." } }
+    DepositVideoInvalid:
+      description: Arquivo ausente, vazio ou incompatível, ou partes além do campo de arquivo video.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: invalid_video, message: "Envie um único arquivo de vídeo compatível." } }
+    DepositVideoUnavailable:
+      description: Storage, sessão ou persistência indisponível, ou confirmação do envio indeterminada.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: video_storage_unavailable, message: "Armazenamento de vídeo temporariamente indisponível." } }
+    DepositMetadata:
+      description: Metadados privados do depósito.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [deposit]
+            properties:
+              deposit: { $ref: "#/components/schemas/Deposit" }
+    DepositUnauthorized:
+      description: Sessão normal do cliente ausente, inválida ou inelegível.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: authentication_required, message: "Autenticação necessária." } }
+    DepositNotFound:
+      description: Mesma resposta para UUID inválido, depósito inexistente ou de outro titular.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: not_found, message: "Recurso não encontrado." } }
+    DepositCreationNotFound:
+      description: Criação indisponível no ambiente, cápsula inexistente, em rascunho ou suspensa.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: not_found, message: "Recurso não encontrado." } }
+    DepositConflict:
+      description: Janela civil encerrada na criação ou estado incompatível com edição do título.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: deposit_conflict, message: "Não foi possível realizar a operação no estado atual." } }
+    DepositInvalid:
+      description: Parâmetros ou atributos inválidos para a operação.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: invalid_deposit_data, message: "Dados do depósito inválidos." } }
+    DepositTooLarge:
+      description: Corpo acima de 4096 bytes.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: payload_too_large, message: "Requisição excede o limite de tamanho." } }
+    DepositUnavailable:
+      description: Configuração de sessão ou persistência temporariamente indisponível.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    CatalogInvalidRequest:
+      description: Corpo inesperado ou query malformada, repetida, acima dos limites ou enviada fora da listagem.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    CatalogInvalidQuery:
+      description: Filtro, intervalo, ordenação ou paginação inválida.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    CatalogNotFound:
+      description: Recurso inexistente, oculto ou capa substituída durante a leitura.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    CatalogThrottled:
+      description: Cota do recurso por IP atingida. Aguarde Retry-After.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Retry-After:
+          schema: { type: integer, minimum: 1, maximum: 60 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    CatalogUnavailable:
+      description: Catálogo indisponível ou capa ausente, corrompida ou temporariamente inacessível.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    MfaPending:
+      description: Credenciais primárias aceitas. Complete o contexto intermediário antes de receber a sessão.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Set-Cookie: { $ref: "#/components/headers/MfaPendingCookies" }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status: { type: string, enum: [mfa_required] }
+    MfaDisabled:
+      description: Recurso de MFA indisponível no ambiente.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    MfaInvalid:
+      description: Campos inválidos ou prova incorreta, expirada, já consumida ou incompatível com a operação.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    MfaThrottled:
+      description: Limite de tentativas atingido.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    RecoveryUnauthorized:
+      description: Sessão ausente, inválida, encerrada ou expirada.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    RecoveryDisabled:
+      description: Recuperação indisponível neste ambiente ou UUID de rota inválido.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    RecoveryTooLarge:
+      description: Corpo acima de 4096 bytes.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    RecoveryInvalid:
+      description: Campos inválidos ou fator ausente, alheio, expirado, incorreto, revogado ou já usado. Códigos de erro invalid_recovery_input e invalid_recovery_proof.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    RecoveryThrottled:
+      description: Cota de recuperação atingida. Retry-After informa os segundos restantes.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+    RegistrationIssued:
+      description: Cadastro e novo contexto restrito confirmados.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Set-Cookie: { $ref: "#/components/headers/RegistrationCookies" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Registration" }
+    RegistrationThrottled:
+      description: Cota de cadastro, retomada ou alteração atingida em janela fixa de 900 segundos.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+          description: Segundos até a próxima janela aplicável.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: too_many_attempts, message: "Limite de tentativas atingido." } }
+    RegistrationDisabled:
+      description: Cadastro indisponível neste ambiente.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: not_found, message: "Recurso não encontrado." } }
+    RegistrationInvalid:
+      description: Campos, tipos ou valores cadastrais inválidos.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: invalid_registration_data, message: "Dados cadastrais inválidos." } }
+    RegistrationConflict:
+      description: Conflito genérico de contatos, versão ou concorrência.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: registration_conflict, message: "Não foi possível confirmar o cadastro ou a alteração." } }
+    RegistrationUnauthorized:
+      description: Sessão ou credenciais inválidas. O código de credenciais é invalid_credentials.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: authentication_required, message: "Autenticação necessária." } }
+    RegistrationTooLarge:
+      description: Corpo acima de 8192 bytes.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: payload_too_large, message: "Requisição excede o limite de tamanho." } }
+    RegistrationInvalidMedia:
+      description: Content-Type diferente de application/json.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: unsupported_media_type, message: "Use Content-Type application/json." } }
+    LoginSuccess:
+      description: Sessão criada e identidade mínima do cliente.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Set-Cookie: { $ref: "#/components/headers/AuthCookies" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CustomerIdentity" }
+    InvalidRequest:
+      description: Corpo inválido, parâmetros inesperados ou query string.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: invalid_request, message: "Requisição inválida." } }
+    Forbidden:
+      description: Origem, cabeçalho de controle pré-login ou contexto CSRF não autorizado.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: forbidden, message: "Requisição não autorizada." } }
+    AuthUnavailable:
+      description: Autenticação indisponível por configuração, falha de persistência ou controle de tentativas.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/AuthError" }
+          example: { error: { code: authentication_unavailable, message: "Autenticação temporariamente indisponível." } }
+    Healthy:
+      description: Verificação concluída com sucesso.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                type: string
+                enum: [ok]
+          example:
+            status: ok

@@ -1,0 +1,81 @@
+x-storage-client-env: &storage-client-env
+  STORAGE_PRIMARY_ENDPOINT: "${STORAGE_PRIMARY_ENDPOINT:-http://storage-primary:8333}"
+  STORAGE_PRIMARY_REGION: "${STORAGE_PRIMARY_REGION:-us-east-1}"
+  STORAGE_PRIMARY_BUCKET: "${STORAGE_PRIMARY_BUCKET:-capsule-dev-objects}"
+  STORAGE_PRIMARY_ACCESS_KEY_ID: "${STORAGE_PRIMARY_ACCESS_KEY_ID:?configure STORAGE_PRIMARY_ACCESS_KEY_ID}"
+  STORAGE_PRIMARY_SECRET_ACCESS_KEY: "${STORAGE_PRIMARY_SECRET_ACCESS_KEY:?configure STORAGE_PRIMARY_SECRET_ACCESS_KEY}"
+  STORAGE_PRIMARY_FORCE_PATH_STYLE: "${STORAGE_PRIMARY_FORCE_PATH_STYLE:-true}"
+  STORAGE_SECONDARY_ENDPOINT: "${STORAGE_SECONDARY_ENDPOINT:-http://storage-secondary:8333}"
+  STORAGE_SECONDARY_REGION: "${STORAGE_SECONDARY_REGION:-us-east-1}"
+  STORAGE_SECONDARY_BUCKET: "${STORAGE_SECONDARY_BUCKET:-capsule-dev-objects}"
+  STORAGE_SECONDARY_ACCESS_KEY_ID: "${STORAGE_SECONDARY_ACCESS_KEY_ID:?configure STORAGE_SECONDARY_ACCESS_KEY_ID}"
+  STORAGE_SECONDARY_SECRET_ACCESS_KEY: "${STORAGE_SECONDARY_SECRET_ACCESS_KEY:?configure STORAGE_SECONDARY_SECRET_ACCESS_KEY}"
+  STORAGE_SECONDARY_FORCE_PATH_STYLE: "${STORAGE_SECONDARY_FORCE_PATH_STYLE:-true}"
+  STORAGE_CONNECT_TIMEOUT: "${STORAGE_CONNECT_TIMEOUT:-3}"
+  STORAGE_READ_TIMEOUT: "${STORAGE_READ_TIMEOUT:-30}"
+  STORAGE_MAX_ATTEMPTS: "${STORAGE_MAX_ATTEMPTS:-3}"
+
+x-storage: &storage
+  image: capsule-seaweedfs:4.57-dev
+  build: infrastructure/storage
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  networks: [storage]
+  stop_grace_period: 35s
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "--max-time", "2", "http://127.0.0.1:8333/readyz"]
+    interval: 5s
+    timeout: 3s
+    retries: 12
+    start_period: 15s
+
+services:
+  app:
+    environment:
+      <<: *storage-client-env
+      STORAGE_TEMPORARY_VIDEOS_ENDPOINT: http://storage-primary:8333
+      STORAGE_TEMPORARY_VIDEOS_REGION: "${STORAGE_PRIMARY_REGION:-us-east-1}"
+      STORAGE_TEMPORARY_VIDEOS_ACCESS_KEY_ID: "${STORAGE_TEMPORARY_VIDEOS_ACCESS_KEY_ID:-}"
+      STORAGE_TEMPORARY_VIDEOS_SECRET_ACCESS_KEY: "${STORAGE_TEMPORARY_VIDEOS_SECRET_ACCESS_KEY:-}"
+    networks: [http, database, storage]
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-3000}:${PORT:-3000}"
+
+  worker:
+    environment:
+      <<: *storage-client-env
+      STORAGE_VIDEO_VALIDATION_ENDPOINT: http://storage-primary:8333
+      STORAGE_VIDEO_VALIDATION_REGION: "${STORAGE_PRIMARY_REGION:-us-east-1}"
+      STORAGE_VIDEO_VALIDATION_ACCESS_KEY_ID: "${STORAGE_VIDEO_VALIDATION_ACCESS_KEY_ID:-}"
+      STORAGE_VIDEO_VALIDATION_SECRET_ACCESS_KEY: "${STORAGE_VIDEO_VALIDATION_SECRET_ACCESS_KEY:-}"
+    networks: [database, storage]
+
+  storage-primary:
+    <<: *storage
+    environment:
+      CAPSULE_OBJECT_BUCKET: "${STORAGE_PRIMARY_BUCKET:-capsule-dev-objects}"
+      AWS_ACCESS_KEY_ID: ${STORAGE_PRIMARY_ACCESS_KEY_ID:?configure STORAGE_PRIMARY_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_PRIMARY_SECRET_ACCESS_KEY:?configure STORAGE_PRIMARY_SECRET_ACCESS_KEY}
+      CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID: "${STORAGE_TEMPORARY_VIDEOS_ACCESS_KEY_ID:-}"
+      CAPSULE_TEMPORARY_VIDEO_SECRET_ACCESS_KEY: "${STORAGE_TEMPORARY_VIDEOS_SECRET_ACCESS_KEY:-}"
+      CAPSULE_VIDEO_VALIDATION_ACCESS_KEY_ID: "${STORAGE_VIDEO_VALIDATION_ACCESS_KEY_ID:-}"
+      CAPSULE_VIDEO_VALIDATION_SECRET_ACCESS_KEY: "${STORAGE_VIDEO_VALIDATION_SECRET_ACCESS_KEY:-}"
+    volumes:
+      - storage-primary-data:/data
+
+  storage-secondary:
+    <<: *storage
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_SECONDARY_ACCESS_KEY_ID:?configure STORAGE_SECONDARY_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECONDARY_SECRET_ACCESS_KEY:?configure STORAGE_SECONDARY_SECRET_ACCESS_KEY}
+    volumes:
+      - storage-secondary-data:/data
+
+networks:
+  storage:
+    internal: true
+
+volumes:
+  storage-primary-data:
+  storage-secondary-data:

@@ -1,0 +1,4 @@
+module StorageLimits
+  MAX_OBJECT_BYTES = 64 * 1024 * 1024
+  VIDEO_MULTIPART_OVERHEAD = 64 * 1024
+end

@@ -59,3 +59,7 @@ Toda alteração de código exige testes unitários e automatizados pertinentes.
 
 ## 10. Documentação por repositório
 AGENTS.md, README.md, skills pertinentes, documentação de banco/endpoints, ADRs, testes e RFs com critérios de aceitação. Documentos especializados de criptografia, chaves, storage, backup e recuperação serão elaborados junto à implementação. Não criar segredos reais em exemplos.
+
+## Ciclo de vida e disponibilidade comercial
+
+O PostgreSQL é a autoridade de estado, versão e histórico de primeira publicação. Em DEV, thumbnails de apresentação ficam em volumes dedicados. A API administrativa escreve e o servidor estático lê apenas o volume público. A distribuição entre VPS independentes depende da futura infraestrutura de produção. A coordenação futura com pagamentos usa a mesma linha da cápsula para arbitrar edição de data, retorno a rascunho e confirmação dos compromissos. A prontidão comercial considera homologação, configuração e disponibilidade por operação de forma independente do estado administrativo. [ADR](../adr/ADR-011-publicacao-e-capas.md)

@@ -4,7 +4,7 @@ require "openssl"
 
 def bytes(hex)
   raise "Hexadecimal inválido" unless /\A(?:[0-9a-f]{2})*\z/.match?(hex)
-  [hex].pack("H*")
+  [ hex ].pack("H*")
 end
 
 def check(actual, expected_hex, field)
@@ -21,7 +21,7 @@ def encrypt(key, nonce, aad, plaintext)
   cipher.key = key
   cipher.iv = nonce
   cipher.auth_data = aad
-  [cipher.update(plaintext) + cipher.final, cipher.auth_tag(16)]
+  [ cipher.update(plaintext) + cipher.final, cipher.auth_tag(16) ]
 end
 
 vectors = JSON.parse(File.read(File.expand_path("../fixtures/rf002-v1.json", __dir__)))
@@ -34,12 +34,12 @@ check(OpenSSL::Digest.digest("SHA256", bytes(s.fetch("input"))), s.fetch("digest
 
 capsule, deposit, object = p.values_at("capsule_uuid", "deposit_uuid", "object_uuid").map { |uuid| bytes(uuid.delete("-")) }
 context = "capsule/key".encode("UTF-8").b
-info = context + [p.fetch("version")].pack("C") + capsule
+info = context + [ p.fetch("version") ].pack("C") + capsule
 check(info, p.fetch("info"), "info")
 key = derive(bytes(p.fetch("master")), bytes(p.fetch("salt")), info, 32)
 check(key, p.fetch("okm"), "OKM")
 aad = p.values_at("envelope_version", "version", "key_generation").pack("CCN") +
-      capsule + deposit + object + [p.fetch("type")].pack("C")
+      capsule + deposit + object + [ p.fetch("type") ].pack("C")
 check(aad, p.fetch("aad"), "AAD")
 nonce = bytes(p.fetch("nonce"))
 ct, tag = encrypt(key, nonce, aad, bytes(p.fetch("plaintext")))

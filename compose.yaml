@@ -1,0 +1,199 @@
+x-rails: &rails
+  image: capsule-api:0.1.0-dev
+  build: .
+  init: true
+  depends_on:
+    db:
+      condition: service_healthy
+  stop_grace_period: 35s
+
+x-db-client: &db-client
+  RAILS_ENV: ${RAILS_ENV:-development}
+  RAILS_LOG_LEVEL: ${RAILS_LOG_LEVEL:-info}
+  DB_HOST: db
+  DB_PORT: ${DB_PORT:-5432}
+
+x-rails-env: &rails-env
+  <<: *db-client
+  REGISTRATION_ENABLED: "${REGISTRATION_ENABLED:-false}"
+  CUSTOMER_MFA_ENABLED: "${CUSTOMER_MFA_ENABLED:-false}"
+  CUSTOMER_MFA_ENCRYPTION_KEY: "${CUSTOMER_MFA_ENCRYPTION_KEY:-}"
+  CUSTOMER_MFA_MAX_ATTEMPTS: "${CUSTOMER_MFA_MAX_ATTEMPTS:-5}"
+  CUSTOMER_MFA_TTL_SECONDS: "${CUSTOMER_MFA_TTL_SECONDS:-300}"
+  CUSTOMER_MFA_RETENTION_SECONDS: "${CUSTOMER_MFA_RETENTION_SECONDS:-604800}"
+  PASSWORD_RECOVERY_ENABLED: "${PASSWORD_RECOVERY_ENABLED:-false}"
+  PASSWORD_RECOVERY_TTL_SECONDS: "${PASSWORD_RECOVERY_TTL_SECONDS:-1800}"
+  PASSWORD_RECOVERY_RETENTION_SECONDS: "${PASSWORD_RECOVERY_RETENTION_SECONDS:-604800}"
+  CONTACT_VERIFICATION_ENABLED: "${CONTACT_VERIFICATION_ENABLED:-false}"
+  CONTACT_VERIFICATION_HMAC_SECRET: "${CONTACT_VERIFICATION_HMAC_SECRET:-}"
+  CONTACT_VERIFICATION_DELIVERY_SECRET: "${CONTACT_VERIFICATION_DELIVERY_SECRET:-}"
+  CONTACT_VERIFICATION_TTL_SECONDS: "${CONTACT_VERIFICATION_TTL_SECONDS:-600}"
+  CONTACT_VERIFICATION_MAX_ATTEMPTS: "${CONTACT_VERIFICATION_MAX_ATTEMPTS:-5}"
+  CONTACT_VERIFICATION_COOLDOWN_SECONDS: "${CONTACT_VERIFICATION_COOLDOWN_SECONDS:-60}"
+  CONTACT_VERIFICATION_HOURLY_LIMIT: "${CONTACT_VERIFICATION_HOURLY_LIMIT:-5}"
+  CONTACT_VERIFICATION_RETENTION_SECONDS: "${CONTACT_VERIFICATION_RETENTION_SECONDS:-604800}"
+  AUTH_ALLOWED_ORIGINS: "${AUTH_ALLOWED_ORIGINS:-}"
+  AUTH_RATE_LIMIT_HMAC_SECRET: "${AUTH_RATE_LIMIT_HMAC_SECRET:-}"
+  AUTH_COOKIE_SECURE: "${AUTH_COOKIE_SECURE:-true}"
+  AUTH_USER_SESSION_TTL_SECONDS: "${AUTH_USER_SESSION_TTL_SECONDS:-86400}"
+  AUTH_USER_IDLE_TIMEOUT_SECONDS: "${AUTH_USER_IDLE_TIMEOUT_SECONDS:-3600}"
+  AUTH_SESSION_TOUCH_INTERVAL_SECONDS: "${AUTH_SESSION_TOUCH_INTERVAL_SECONDS:-60}"
+  AUTH_LOGIN_IDENTITY_MAX_ATTEMPTS: "${AUTH_LOGIN_IDENTITY_MAX_ATTEMPTS:-5}"
+  AUTH_LOGIN_IDENTITY_WINDOW_SECONDS: "${AUTH_LOGIN_IDENTITY_WINDOW_SECONDS:-900}"
+  AUTH_LOGIN_IP_MAX_ATTEMPTS: "${AUTH_LOGIN_IP_MAX_ATTEMPTS:-30}"
+  AUTH_LOGIN_IP_WINDOW_SECONDS: "${AUTH_LOGIN_IP_WINDOW_SECONDS:-900}"
+  AUTH_SESSION_RETENTION_SECONDS: "${AUTH_SESSION_RETENTION_SECONDS:-604800}"
+  AUTH_RATE_LIMIT_RETENTION_SECONDS: "${AUTH_RATE_LIMIT_RETENTION_SECONDS:-86400}"
+
+services:
+  db:
+    image: postgres:17.12-bookworm
+    command:
+      - postgres
+      - -p
+      - "${DB_PORT:-5432}"
+      - -c
+      - timezone=UTC
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "${POSTGRES_ADMIN_PASSWORD:-}"
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    networks: [database, admin-database, operations]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p ${DB_PORT:-5432} -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    stop_grace_period: 35s
+
+  app:
+    <<: *rails
+    environment:
+      <<: *rails-env
+      API_PROFILE: public
+      DB_USER: capsule_public
+      DB_PASSWORD: "${PUBLIC_DB_PASSWORD:-}"
+      DB_POOL: ${APP_DB_POOL:-5}
+      PORT: ${PORT:-3000}
+      RAILS_MAX_THREADS: ${RAILS_MAX_THREADS:-3}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-0}
+      VIDEO_PROBE_TIMEOUT: "${VIDEO_PROBE_TIMEOUT:-15}"
+      VIDEO_VALIDATION_TRANSFER_TIMEOUT: "${VIDEO_VALIDATION_TRANSFER_TIMEOUT:-150}"
+    networks: [http, database]
+    healthcheck:
+      test: ["CMD", "ruby", "bin/check-http"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  worker:
+    <<: *rails
+    command: ["bin/jobs"]
+    environment:
+      <<: *rails-env
+      DB_USER: capsule_worker
+      DB_PASSWORD: "${WORKER_DB_PASSWORD:-}"
+      DB_POOL: ${WORKER_DB_POOL:-5}
+      VIDEO_PROBE_TIMEOUT: "${VIDEO_PROBE_TIMEOUT:-15}"
+      VIDEO_VALIDATION_TRANSFER_TIMEOUT: "${VIDEO_VALIDATION_TRANSFER_TIMEOUT:-150}"
+      VIDEO_PROBE_OUTPUT_BYTES: "${VIDEO_PROBE_OUTPUT_BYTES:-262144}"
+      VIDEO_PROBE_MEMORY_BYTES: "${VIDEO_PROBE_MEMORY_BYTES:-268435456}"
+      VIDEO_VALIDATION_MAX_BYTES: "${VIDEO_VALIDATION_MAX_BYTES:-67108864}"
+      VIDEO_VALIDATION_PROCESSES: "${VIDEO_VALIDATION_PROCESSES:-1}"
+      JOB_THREADS: ${JOB_THREADS:-3}
+      JOB_CONCURRENCY: ${JOB_CONCURRENCY:-1}
+      SOLID_QUEUE_SHUTDOWN_TIMEOUT: ${SOLID_QUEUE_SHUTDOWN_TIMEOUT:-20}
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "bin/rails", "runner", "bin/check-worker.rb"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  api-internal:
+    <<: *rails
+    profiles: [admin]
+    environment:
+      <<: *db-client
+      API_PROFILE: admin
+      DB_USER: capsule_admin
+      DB_PASSWORD: "${ADMIN_DB_PASSWORD:-}"
+      DB_POOL: ${ADMIN_DB_POOL:-5}
+      PORT: ${PORT:-3000}
+      RAILS_MAX_THREADS: ${RAILS_MAX_THREADS:-3}
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-0}
+      ADMIN_AUTH_ALLOWED_ORIGINS: "${ADMIN_AUTH_ALLOWED_ORIGINS:-}"
+      ADMIN_AUTH_COOKIE_SECURE: "${ADMIN_AUTH_COOKIE_SECURE:-true}"
+      ADMIN_AUTH_RATE_LIMIT_HMAC_SECRET: "${ADMIN_AUTH_RATE_LIMIT_HMAC_SECRET:-}"
+      ADMIN_TOTP_ENCRYPTION_KEY: "${ADMIN_TOTP_ENCRYPTION_KEY:-}"
+      ADMIN_SESSION_TTL_SECONDS: "${ADMIN_SESSION_TTL_SECONDS:-28800}"
+      ADMIN_IDLE_TIMEOUT_SECONDS: "${ADMIN_IDLE_TIMEOUT_SECONDS:-900}"
+      ADMIN_CONTEXT_TTL_SECONDS: "${ADMIN_CONTEXT_TTL_SECONDS:-300}"
+    networks: [admin-http, admin-database]
+    healthcheck:
+      test: ["CMD", "ruby", "bin/check-http"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  bootstrap:
+    image: postgres:17.12-bookworm
+    profiles: [operations]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_PORT: ${DB_PORT:-5432}
+      POSTGRES_ADMIN_PASSWORD: "${POSTGRES_ADMIN_PASSWORD:-}"
+      PUBLIC_DB_PASSWORD: "${PUBLIC_DB_PASSWORD:-}"
+      ADMIN_DB_PASSWORD: "${ADMIN_DB_PASSWORD:-}"
+      WORKER_DB_PASSWORD: "${WORKER_DB_PASSWORD:-}"
+      MIGRATION_DB_PASSWORD: "${MIGRATION_DB_PASSWORD:-}"
+      PROVISION_DB_PASSWORD: "${PROVISION_DB_PASSWORD:-}"
+    volumes:
+      - ./db/init-dev-role.sh:/bootstrap-roles.sh:ro
+    entrypoint: ["bash", "/bootstrap-roles.sh"]
+    networks: [operations]
+
+  migrate:
+    <<: *rails
+    profiles: [operations]
+    command: ["bin/rails", "db:prepare", "db:operational_grants"]
+    environment:
+      <<: *db-client
+      DB_USER: capsule_migrate
+      DB_PASSWORD: "${MIGRATION_DB_PASSWORD:-}"
+    networks: [operations]
+
+  provision:
+    <<: *rails
+    profiles: [operations]
+    entrypoint: ["bin/admin-provision"]
+    logging: { driver: "none" }
+    command: []
+    environment:
+      <<: *db-client
+      DB_USER: capsule_provision
+      DB_PASSWORD: "${PROVISION_DB_PASSWORD:-}"
+      ADMIN_PROVISION_TTL_SECONDS: "${ADMIN_PROVISION_TTL_SECONDS:-1800}"
+    networks: [operations]
+
+networks:
+  http:
+  database:
+    internal: true
+  admin-http:
+    internal: true
+  admin-database:
+    internal: true
+  operations:
+    internal: true
+
+volumes:
+  postgres_data:

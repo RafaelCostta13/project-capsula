@@ -1,0 +1,8 @@
+Rails.application.config.filter_parameters += %i[
+  password password_confirmation token authorization secret master_key capsule_key recovery_code
+  cookie password_digest token_digest csrf_token_digest subject_digest auth_rate_limit_hmac_secret
+  provisioning_token provisioning_digest proposed_password_digest authorization_token setup_token admin_totp_encryption_key
+  totp mfa_proof otpauth_uri customer_mfa_encryption_key primary_digest secret_ciphertext
+  code code_digest personal_code recovery_code recipient_digest identity_digest delivery_payload contact_verification_hmac_secret contact_verification_delivery_secret
+  name email phone_number whatsapp adult_declared_at title message storage_key
+]

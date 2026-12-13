@@ -1,0 +1,17 @@
+services:
+  storage-test:
+    image: capsule-storage-test:${STORAGE_TEST_IMAGE_TAG:-dev}
+    build: tests/storage
+    profiles: [storage-test]
+    networks: [storage]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      STORAGE_PRIMARY_ENDPOINT: ${STORAGE_PRIMARY_ENDPOINT:-http://storage-primary:8333}
+      STORAGE_PRIMARY_ACCESS_KEY_ID: ${STORAGE_PRIMARY_ACCESS_KEY_ID}
+      STORAGE_PRIMARY_SECRET_ACCESS_KEY: ${STORAGE_PRIMARY_SECRET_ACCESS_KEY}
+      STORAGE_PRIMARY_REGION: ${STORAGE_PRIMARY_REGION:-us-east-1}
+      STORAGE_SECONDARY_ENDPOINT: ${STORAGE_SECONDARY_ENDPOINT:-http://storage-secondary:8333}
+      STORAGE_SECONDARY_ACCESS_KEY_ID: ${STORAGE_SECONDARY_ACCESS_KEY_ID}
+      STORAGE_SECONDARY_SECRET_ACCESS_KEY: ${STORAGE_SECONDARY_SECRET_ACCESS_KEY}
+      STORAGE_SECONDARY_REGION: ${STORAGE_SECONDARY_REGION:-us-east-1}

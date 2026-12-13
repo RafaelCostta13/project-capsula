@@ -1,0 +1,1257 @@
+openapi: 3.0.3
+info:
+  title: Capsule API administrativa
+  version: 0.12.0
+  description: Contrato privado DEV/test do processo api-internal. A API pública possui contrato separado.
+servers:
+  - url: http://127.0.0.1:3001
+    description: Loopback DEV com o override administrativo.
+paths:
+  /api/v1/health/live:
+    get:
+      operationId: adminHealthLive
+      summary: Liveness administrativo
+      responses:
+        "200":
+          description: Processo saudável.
+          content:
+            application/json:
+              schema: { type: object, required: [status], properties: { status: { type: string, enum: [ok] } } }
+  /api/v1/health/ready:
+    get:
+      operationId: adminHealthReady
+      summary: Readiness administrativo
+      responses:
+        "200":
+          description: Processo saudável.
+          content:
+            application/json:
+              schema: { type: object, required: [status], properties: { status: { type: string, enum: [ok] } } }
+        "503":
+          description: Banco indisponível.
+          content:
+            application/json:
+              schema: { type: object, required: [status], properties: { status: { type: string, enum: [unavailable] } } }
+  /api/v1/admin/auth/login:
+    post:
+      operationId: startAdminLogin
+      summary: Valida e-mail e senha administrativos
+      description: A sessão só é emitida após TOTP. Primeiro acesso recebe um contexto restrito.
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Client"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, password]
+              properties:
+                email: { type: string, minLength: 1, maxLength: 254, example: operador@example.invalid }
+                password: { type: string, format: password, writeOnly: true, minLength: 1, maxLength: 72 }
+      responses:
+        "202":
+          description: Contexto intermediário emitido.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContextStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/mfa:
+    post:
+      operationId: completeAdminMfa
+      summary: Conclui TOTP ou abre recuperação restrita
+      description: O código de recuperação consome o contexto anterior e autoriza exclusivamente troca de autenticador.
+      security:
+        - AdminContext: []
+        - LocalAdminContext: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              oneOf:
+                - required: [totp]
+                - required: [recovery_code]
+              properties:
+                totp: { type: string, writeOnly: true, pattern: '^[0-9]{6}$' }
+                recovery_code: { type: string, writeOnly: true, pattern: '^adm-[0-9a-f]{32}$' }
+      responses:
+        "200":
+          description: Sessão completa com TOTP.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Authenticated" }
+        "202":
+          description: Contexto restrito para recuperar o autenticador.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContextStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/provision/setup:
+    post:
+      operationId: startAdminProvision
+      summary: Configura o primeiro autenticador
+      description: Exige a autorização operacional, independente da senha inicial, e uma senha substituta.
+      security:
+        - AdminContext: []
+        - LocalAdminContext: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, provisioning_token]
+              properties:
+                password: { type: string, format: password, writeOnly: true, minLength: 15, maxLength: 72, description: 'Máximo de 72 bytes UTF-8.' }
+                provisioning_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+      responses:
+        "201":
+          description: Configuração pendente.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Setup" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/context/setup:
+    post:
+      operationId: startAdminRepair
+      summary: Configura autenticador no contexto de recuperação
+      description: Envie objeto JSON vazio após usar senha e código de recuperação.
+      security:
+        - AdminContext: []
+        - LocalAdminContext: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        "201":
+          description: Configuração pendente.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Setup" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/context/confirm:
+    post:
+      operationId: confirmAdminRestrictedSetup
+      summary: Confirma primeiro acesso ou recuperação
+      description: Retorna os novos códigos uma vez e exige novo login completo.
+      security:
+        - AdminContext: []
+        - LocalAdminContext: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [totp]
+              properties:
+                totp: { type: string, writeOnly: true, pattern: '^[0-9]{6}$' }
+      responses:
+        "201":
+          description: Credencial confirmada, contextos e sessões encerrados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Codes" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/context:
+    delete:
+      operationId: cancelAdminContext
+      summary: Encerra contexto intermediário
+      description: Exige CSRF do contexto e elimina uma configuração pendente.
+      security:
+        - AdminContext: []
+        - LocalAdminContext: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "204":
+          description: Contexto encerrado.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/me:
+    get:
+      operationId: getAdminIdentity
+      summary: Consulta identidade própria
+      description: Requer identidade habilitada e sessão completa com permissão identity.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      responses:
+        "200":
+          description: Identidade administrativa autenticada.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Identity" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/session:
+    delete:
+      operationId: logoutAdmin
+      summary: Encerra a sessão administrativa
+      description: Revoga também as autorizações vinculadas à sessão.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      responses:
+        "204":
+          description: Sessão encerrada.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/proofs:
+    post:
+      operationId: issueAdminProof
+      summary: Reautentica para uma finalidade sensível
+      description: Exige sessão completa, permissão explícita, senha atual e TOTP. A prova é vinculada à sessão e de uso único. A finalidade capsule_terms_update é acessível aos operadores de cápsulas. As finalidades de transição exigem capsule_publisher.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password, purpose, totp]
+              properties:
+                password: { type: string, format: password, writeOnly: true, minLength: 1, maxLength: 72 }
+                purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_terms_update, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish] }
+                totp: { type: string, writeOnly: true, pattern: '^[0-9]{6}$' }
+      responses:
+        "201":
+          description: Autorização temporária.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proof" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/password:
+    post:
+      operationId: changeAdminPassword
+      summary: Altera senha administrativa
+      description: Use uma prova com finalidade password_change. A confirmação revoga as sessões anteriores.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [authorization_token, password]
+              properties:
+                authorization_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+                password: { type: string, format: password, writeOnly: true, minLength: 15, maxLength: 72, description: 'Máximo de 72 bytes UTF-8.' }
+      responses:
+        "204":
+          description: Senha alterada, faça novo login.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/authenticator:
+    post:
+      operationId: startAdminAuthenticatorReplacement
+      summary: Inicia troca do dispositivo
+      description: Use uma prova com finalidade authenticator. O dispositivo anterior permanece ativo.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [authorization_token]
+              properties:
+                authorization_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+      responses:
+        "201":
+          description: Configuração vinculada à sessão, com setup_token.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Replacement" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/authenticator/confirm:
+    post:
+      operationId: confirmAdminAuthenticatorReplacement
+      summary: Confirma o novo autenticador
+      description: A confirmação invalida o dispositivo, os códigos e as sessões anteriores.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [setup_token, totp]
+              properties:
+                setup_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+                totp: { type: string, writeOnly: true, pattern: '^[0-9]{6}$' }
+      responses:
+        "201":
+          description: Credencial substituída, faça novo login.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Set-Cookie: { $ref: "#/components/headers/AdminCookies" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Codes" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/auth/recovery_codes:
+    post:
+      operationId: renewAdminRecoveryCodes
+      summary: Renova códigos de recuperação
+      description: Use uma prova com finalidade renew_codes. Retorna os novos códigos uma vez.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [authorization_token]
+              properties:
+                authorization_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+      responses:
+        "201":
+          description: Códigos anteriores revogados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Codes" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /api/v1/admin/capsules:
+    get:
+      operationId: listAdminCapsules
+      summary: Lista cápsulas
+      description: Exige capsules.read. Filtros singulares e combináveis. Query string limitada a 4096 bytes.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - name: q
+          in: query
+          description: Trecho literal do nome, sem distinção de caixa. Espaços nas bordas são removidos.
+          schema: { type: string, minLength: 1, maxLength: 150 }
+        - name: state
+          in: query
+          description: Estado da cápsula.
+          schema: { type: string, enum: [draft, published, suspended] }
+        - name: opening_date
+          in: query
+          description: Data civil exata, inclusive datas legadas.
+          schema: { type: string, format: date }
+        - name: sort
+          in: query
+          description: Campo de ordenação. UUID desempata na mesma direção e datas nulas vêm no fim.
+          schema: { type: string, enum: [created_at, name, opening_date], default: created_at }
+        - name: direction
+          in: query
+          description: Direção da ordenação.
+          schema: { type: string, enum: [asc, desc], default: desc }
+        - name: page
+          in: query
+          description: Página a partir de 1.
+          schema: { type: integer, minimum: 1, maximum: 2147483647, default: 1 }
+        - name: per_page
+          in: query
+          description: Quantidade máxima de registros na página.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+      responses:
+        "200":
+          description: Lista cápsulas.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleList" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: createAdminCapsule
+      summary: Cria um rascunho
+      description: Exige capsules.create. A autoria vem da sessão. A data informada deve ser futura no calendário de America/Sao_Paulo.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleCreate" }
+      responses:
+        "201":
+          description: Cria um rascunho.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAdminCapsule
+      summary: Consulta uma cápsula
+      description: Exige capsules.read. Retorna metadados, estado e pendências de publicação.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      responses:
+        "200":
+          description: Consulta uma cápsula.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    patch:
+      operationId: updateAdminCapsule
+      summary: Edita um rascunho
+      description: Exige capsules.update. Envie a versão atual e ao menos um campo cadastral. Alterações de data, preço e moeda exigem prova capsule_terms_update. A moeda fica fixa após a primeira publicação. Cápsulas published e suspended devem manter os campos obrigatórios. A data alterada deve manter o prazo civil disponível nesses estados. Uma edição sem mudanças mantém a versão.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        description: JSON UTF-8 limitado a 4096 bytes.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleUpdate" }
+      responses:
+        "200":
+          description: Edita um rascunho.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+  /api/v1/admin/capsules/{id}/publish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: publishAdminCapsule
+      summary: Publica um rascunho
+      description: Exige capsules.publish, versão atual e prova capsule_publish de senha e TOTP. Exige completude, capa íntegra no storage e prazo civil disponível. Registra a primeira publicação.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleTransition" }
+      responses:
+        "200":
+          description: Metadados atualizados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/CapsulePublicationInvalid" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/suspend:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: suspendAdminCapsule
+      summary: Suspende uma cápsula publicada
+      description: Exige capsules.suspend, versão atual e prova capsule_suspend de senha e TOTP. Exige motivo. Preserva os dados cadastrais e a primeira publicação.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleTransitionWithReason" }
+      responses:
+        "200":
+          description: Metadados atualizados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/CapsulePublicationInvalid" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/resume:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: resumeAdminCapsule
+      summary: Retoma uma cápsula suspensa
+      description: Exige capsules.resume, versão atual e prova capsule_resume de senha e TOTP. Revalida completude, capa íntegra no storage e prazo civil.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleTransition" }
+      responses:
+        "200":
+          description: Metadados atualizados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/CapsulePublicationInvalid" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/unpublish:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: unpublishAdminCapsule
+      summary: Volta para rascunho
+      description: Exige capsules.unpublish, versão atual e prova capsule_unpublish de senha e TOTP. Exige motivo e o perfil DEV/test sem dependências comerciais. Preserva a primeira publicação e a moeda.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleTransitionWithReason" }
+      responses:
+        "200":
+          description: Metadados atualizados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/CapsulePublicationInvalid" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/cover:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAdminCapsuleCover
+      summary: Recupera a capa
+      description: Exige capsules.cover.manage. Retorna o WebP normalizado após verificar a integridade.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      responses:
+        "200":
+          description: Capa autenticada por tamanho e SHA-256.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: putAdminCapsuleCover
+      summary: Envia ou substitui a capa
+      description: Exige capsules.cover.manage. JPEG, PNG e WebP estático até 5 MiB, 4096 x 4096 e 16.777.216 pixels. O perfil DEV pode reduzir limites. O servidor valida os bytes e grava WebP sem metadados desnecessários.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+        - name: X-Capsule-Version
+          in: header
+          required: true
+          schema: { $ref: "#/components/schemas/CapsuleVersion" }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+          image/jpeg:
+            schema: { type: string, format: binary }
+          image/png:
+            schema: { type: string, format: binary }
+          image/webp:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Metadados atualizados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/CapsuleCoverTooLarge" }
+        "415": { $ref: "#/components/responses/CapsuleCoverInvalidMedia" }
+        "422": { $ref: "#/components/responses/CapsulePublicationInvalid" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      operationId: removeAdminCapsuleCover
+      summary: Desassocia a capa do rascunho
+      description: Exige capsules.cover.manage e versão atual. O objeto fica registrado para reconciliação.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleVersionBody" }
+      responses:
+        "200":
+          description: Metadados atualizados.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/CapsulePublicationInvalid" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+
+components:
+  securitySchemes:
+    AdminSession: { type: apiKey, in: cookie, name: __Host-capsule_admin_session }
+    LocalAdminSession: { type: apiKey, in: cookie, name: capsule_admin_session_dev }
+    AdminContext: { type: apiKey, in: cookie, name: __Host-capsule_admin_context_session }
+    LocalAdminContext: { type: apiKey, in: cookie, name: capsule_admin_context_session_dev }
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      schema: { type: string, example: "http://localhost:5174" }
+    Csrf:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Cookie CSRF da sessão ou do contexto correspondente.
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    Client:
+      name: X-Capsule-Client
+      in: header
+      required: true
+      schema: { type: string, enum: [web] }
+  headers:
+    NoStore:
+      schema: { type: string, enum: [no-store] }
+    Correlation:
+      description: Identificador gerado pelo servidor e registrado na auditoria.
+      schema: { type: string, format: uuid }
+    AdminCookies:
+      description: Cookies host-only, SameSite=Lax, Path=/, sessão HttpOnly e Secure em HTTPS. O cookie CSRF correspondente é legível.
+      schema: { type: string }
+  schemas:
+    CapsuleName:
+      type: string
+      minLength: 1
+      maxLength: 150
+      description: Nome com conteúdo. Aceita duplicatas.
+    CapsuleDescription:
+      type: string
+      nullable: true
+      description: Texto simples.
+    CapsuleOpeningDate:
+      type: string
+      format: date
+      nullable: true
+      description: Data civil. Quando enviada com valor, deve ser futura em America/Sao_Paulo.
+    CapsulePrice:
+      type: integer
+      format: int64
+      minimum: 1
+      maximum: 9223372036854775807
+      nullable: true
+      description: Centavos inteiros. Quando presente, o rascunho deve ter moeda. O consumidor deve usar precisão inteira de 64 bits.
+    CapsuleCurrency:
+      type: string
+      enum: [BRL, null]
+      nullable: true
+    CapsuleVersion:
+      type: integer
+      format: int64
+      minimum: 0
+      maximum: 9223372036854775807
+    CapsuleCreate:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { $ref: "#/components/schemas/CapsuleName" }
+        description: { $ref: "#/components/schemas/CapsuleDescription" }
+        opening_date: { $ref: "#/components/schemas/CapsuleOpeningDate" }
+        price_cents: { $ref: "#/components/schemas/CapsulePrice" }
+        currency: { $ref: "#/components/schemas/CapsuleCurrency" }
+    CapsuleUpdate:
+      type: object
+      additionalProperties: false
+      required: [lock_version]
+      anyOf:
+        - required: [name]
+        - required: [description]
+        - required: [opening_date]
+        - required: [price_cents]
+        - required: [currency]
+      properties:
+        name: { $ref: "#/components/schemas/CapsuleName" }
+        description: { $ref: "#/components/schemas/CapsuleDescription" }
+        opening_date: { $ref: "#/components/schemas/CapsuleOpeningDate" }
+        price_cents: { $ref: "#/components/schemas/CapsulePrice" }
+        currency: { $ref: "#/components/schemas/CapsuleCurrency" }
+        lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
+        authorization_token:
+          type: string
+          writeOnly: true
+          pattern: '^[A-Za-z0-9_-]{43}$'
+    Capsule:
+      type: object
+      additionalProperties: false
+      required: [id, name, description, opening_date, price_cents, currency, state, lock_version, created_by_admin_id, created_at, updated_at, first_published_at, last_participation_date, cover, publication_issues, commercially_available]
+      properties:
+        name: { $ref: "#/components/schemas/CapsuleName" }
+        description: { $ref: "#/components/schemas/CapsuleDescription" }
+        opening_date: { type: string, format: date, nullable: true }
+        price_cents: { $ref: "#/components/schemas/CapsulePrice" }
+        currency: { $ref: "#/components/schemas/CapsuleCurrency" }
+        lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
+        id: { type: string, format: uuid }
+        state: { type: string, enum: [draft, published, suspended] }
+        created_by_admin_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        first_published_at: { type: string, format: date-time, nullable: true }
+        last_participation_date:
+          type: string
+          format: date
+          nullable: true
+          description: Data de abertura menos dois dias, no calendário de America/Sao_Paulo.
+        cover:
+          type: object
+          nullable: true
+          required: [content_type, width, height]
+          properties:
+            content_type: { type: string, enum: [image/webp] }
+            width: { type: integer, minimum: 1, maximum: 4096 }
+            height: { type: integer, minimum: 1, maximum: 4096 }
+        publication_issues:
+          type: object
+          additionalProperties: { type: string }
+          description: Pendências cadastrais e temporais calculadas para a consulta. As transições verificam a presença do arquivo de capa no volume privado.
+        commercially_available:
+          type: boolean
+          enum: [false]
+    CapsuleTransition:
+      type: object
+      additionalProperties: false
+      required: [lock_version, authorization_token]
+      properties:
+        lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
+        authorization_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+    CapsuleTransitionWithReason:
+      type: object
+      additionalProperties: false
+      required: [lock_version, authorization_token, reason]
+      properties:
+        lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
+        authorization_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    CapsuleVersionBody:
+      type: object
+      additionalProperties: false
+      required: [lock_version]
+      properties:
+        lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
+    CapsuleResult:
+      type: object
+      required: [capsule]
+      properties:
+        capsule: { $ref: "#/components/schemas/Capsule" }
+    CapsuleList:
+      type: object
+      required: [capsules, pagination]
+      properties:
+        capsules:
+          type: array
+          items: { $ref: "#/components/schemas/Capsule" }
+        pagination:
+          type: object
+          required: [page, per_page, has_more]
+          properties:
+            page: { type: integer, minimum: 1 }
+            per_page: { type: integer, minimum: 1, maximum: 100 }
+            has_more: { type: boolean }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+    Identity:
+      type: object
+      required: [admin]
+      properties:
+        admin:
+          type: object
+          required: [id, name, email, role]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            email: { type: string }
+            role: { type: string, enum: [identity_reader, security_operator, capsule_operator, capsule_publisher] }
+    ContextStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [provisioning_required, mfa_required, authenticator_recovery] }
+    Authenticated:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [authenticated] }
+    Setup:
+      type: object
+      required: [setup]
+      properties:
+        setup:
+          type: object
+          required: [secret, otpauth_uri, expires_at]
+          properties:
+            secret: { type: string, pattern: '^[A-Z2-7]{32}$' }
+            otpauth_uri: { type: string }
+            expires_at: { type: string, format: date-time }
+    Replacement:
+      type: object
+      required: [setup]
+      properties:
+        setup:
+          type: object
+          required: [secret, otpauth_uri, expires_at, setup_token]
+          properties:
+            secret: { type: string, pattern: '^[A-Z2-7]{32}$' }
+            otpauth_uri: { type: string }
+            expires_at: { type: string, format: date-time }
+            setup_token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    Proof:
+      type: object
+      required: [authorization_token]
+      properties:
+        authorization_token: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+    Codes:
+      type: object
+      required: [recovery_codes]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          uniqueItems: true
+          items: { type: string, pattern: '^adm-[0-9a-f]{32}$' }
+  responses:
+    CapsuleCoverInvalidMedia:
+      description: O Content-Type deve identificar JPEG, PNG, WebP ou application/octet-stream.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    CapsuleCoverTooLarge:
+      description: Upload acima do limite de bytes configurado.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    CapsulePublicationInvalid:
+      description: Campos, prova malformada, motivo, imagem inválida ou requisitos de publicação pendentes. O erro de checklist inclui fields.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    CapsuleConflict:
+      description: Versão de edição desatualizada ou estado incompatível. Consulte a versão atual antes de tentar novamente.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidRequest:
+      description: JSON inválido ou query string inesperada.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Credenciais, sessão, contexto ou fatores inválidos.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Origem, CSRF, vínculo da autorização ou permissão recusada.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Recurso inexistente ou operação ausente no perfil ou método utilizado.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooLarge:
+      description: Corpo acima de 4096 bytes.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidMedia:
+      description: Formato de conteúdo diferente de application/json.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidFields:
+      description: Campos, valores ou transição inválidos.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Throttled:
+      description: Limite de tentativas atingido.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Banco, auditoria ou configuração de segurança indisponível.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

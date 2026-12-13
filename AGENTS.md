@@ -28,11 +28,76 @@ Skills não autorizam ampliar o RF. Não duplique suas instruções em relatóri
 - Filtre segredos e dados privados de logs, erros e telemetria; sem CORS universal permissivo. Não exponha objetos privados diretamente.
 
 ## Fluxo de trabalho
+
 1. Inspecione estado do repositório, RF, dependências e documentação relevante.
 2. Implemente a menor mudança completa que satisfaça os critérios, preservando trabalho existente.
-3. Atualize documentação afetada na mesma entrega: banco, OpenAPI, README, ADRs, changelog e relatório conforme aplicável. Não descreva recursos inexistentes como implementados.
-4. Execute testes unitários e automatizados pertinentes a toda alteração de código; RSpec, RuboCop e verificações de segurança conforme configuração do projeto. Integração, concorrência, E2E, carga, recuperação e testes criptográficos mais amplos conforme impacto e RF. Nunca usar dados ou chaves reais.
-5. Registre `docs/rf/RFxxx.md`: resumo, arquivos, decisões, comandos e resultados reais, critérios de aceitação, testes não executados e motivo, limitações e pendências. Não declare sucesso sem evidência. Não altere documentos oficiais sem decisão explícita.
+3. Atualize na mesma entrega a documentação afetada, incluindo banco, OpenAPI, README, ADRs e changelog conforme aplicável. Descreva apenas recursos implementados e altere documentos oficiais somente com decisão explícita.
+4. Aplique a estratégia de testes e qualidade abaixo.
+5. Registre `docs/rf/RFxxx.md` com resumo, arquivos, decisões e critérios de aceitação. Inclua os testes criados ou atualizados, comandos executados, resultados reais, falhas e respectivas correções. Registre as validações pertinentes que ficaram pendentes, com justificativa técnica, condições para execução futura, limitações e riscos. Distinga os resultados desta entrega de validações anteriores ou futuras. Inclua somente suítes pertinentes à alteração.
+
+Os RFs devem concentrar-se em objetivos, regras de negócio, comportamentos esperados, requisitos técnicos específicos, restrições de segurança, limites de escopo, critérios de aceitação e validações próprias da funcionalidade. Consulte este arquivo e as skills aplicáveis para as diretrizes permanentes. Defina a implementação e os cenários de teste dentro dos contratos e das decisões arquiteturais aprovadas. RFs críticos podem exigir validações adicionais ou mais rigorosas.
+
+## Estratégia de testes e qualidade
+
+Planeje a cobertura e o momento de execução separadamente. Avalie os componentes alterados, dependências diretas e indiretas, regras de negócio, riscos de regressão e segurança, integridade dos dados e impacto arquitetural. Execute toda validação necessária no momento apropriado. Use apenas dados e chaves sintéticos nos testes.
+
+### Nível 1 — Validações obrigatórias
+
+- A cada alteração de código, crie ou atualize os testes unitários e automatizados pertinentes. Cubra cenários positivos, negativos e de fronteira conforme a complexidade, o comportamento esperado e o risco. Dimensione a cobertura sem cotas arbitrárias de testes.
+- Durante a implementação, execute os testes relacionados às mudanças. Antes de concluir um RF com alterações de código, execute a suíte padrão de regressão (RSpec) e as verificações pertinentes de qualidade e padronização, como RuboCop. Reserve a regressão padrão para a conclusão ou para momentos em que ajude a investigar um problema.
+
+### Nível 2 — Validações conforme impacto
+
+Execute as validações especializadas quando a alteração puder afetar direta ou indiretamente as garantias que elas verificam, mesmo que tenham passado em outro RF. Use a tabela como referência e inclua outras validações quando os riscos ou as dependências exigirem.
+
+| Validação | Quando executar |
+| --- | --- |
+| Integração PostgreSQL | Alterações em persistência, consultas, constraints ou transações |
+| Migrations | Alterações no schema |
+| Rollback de migrations | Quando relevante para a segurança da migração |
+| Concorrência | Mudanças que possam afetar operações concorrentes |
+| Escalabilidade horizontal | Mudanças em mecanismos distribuídos ou compartilhados |
+| Múltiplas réplicas | Mudanças que possam comprometer o funcionamento entre instâncias |
+| Integração SeaweedFS/S3 | Alterações no armazenamento ou na infraestrutura correspondente |
+| Interoperabilidade criptográfica | Alterações em contratos ou implementações criptográficas |
+| Segurança específica | Mudanças em autenticação, autorização ou operações sensíveis |
+| Brakeman | Alterações pertinentes à análise de segurança ou exigências da CI |
+| Bundler Audit | Alterações de dependências ou exigências da CI |
+| OpenAPI Validator | Alterações nos contratos HTTP ou exigências da CI |
+| Docker Compose | Alterações em arquivos ou mecanismos de infraestrutura |
+| Processamento assíncrono | Alterações em jobs, filas ou mecanismos relacionados |
+| Integrações externas | Alterações nos contratos ou adaptadores correspondentes |
+
+### Nível 3 — Validações de homologação
+
+Planeje carga, desempenho, stress, jornadas end-to-end completas, alta disponibilidade, recuperação de desastres, backup e restauração, segurança abrangente, regressão completa das suítes especializadas e homologação de fornecedores externos e infraestrutura de produção nos marcos apropriados. Antecipe essas validações quando forem necessárias para comprovar uma mudança ou investigar um risco relevante. Toda postergação exige justificativa técnica e registro da condição para execução futura.
+
+### Preservação da qualidade e integração contínua
+
+- Preserve a finalidade e a cobertura necessárias dos testes existentes. Para mudanças legítimas de comportamento, atualize os testes correspondentes e documente a justificativa. Remover ou desabilitar testes para acelerar a execução ou obter aprovação, enfraquecer asserções sem justificativa técnica e reduzir artificialmente a cobertura são práticas proibidas.
+- Use testes reais quando forem necessários para comprovar a garantia. Trate falhas de regressão e registre falhas, limitações e riscos identificados. Declare como aprovadas somente as validações efetivamente executadas com sucesso.
+- Preserve todas as verificações obrigatórias da CI, independentemente da seleção local. Suítes especializadas podem ter execução seletiva por componentes modificados, dependências afetadas, mudanças de infraestrutura, disparos manuais ou marcos de homologação. Alterações futuras nos workflows exigem justificativa técnica e aprovação no RF correspondente.
 
 ## Eficiência
-Use buscas direcionadas, carregue skills sob demanda, evite repetir documentos e não execute suítes pesadas sem necessidade. Não economize em testes obrigatórios nem omita riscos para reduzir tokens.
+
+Use buscas direcionadas e evite repetir a leitura de documentos. Priorize os testes que comprovam as garantias afetadas e os cenários exigidos pelo RF. Tempo e consumo de tokens jamais justificam omitir uma validação necessária.
+
+## Simplicidade e eficiência
+
+- Priorize KISS e YAGNI.
+- Considere os recursos limitados da infraestrutura inicial.
+- Aplique controles proporcionais à criticidade do recurso.
+- Utilize funcionalidades nativas da stack sempre que suficientes.
+- Evite abstrações, serviços e dependências prematuras.
+- Trabalhe diretamente no repositório correto.
+- Reutilize imagens e ambientes de testes quando seguro.
+- Execute testes direcionados durante a implementação.
+- Execute a regressão padrão após estabilizar a alteração.
+- Diagnostique a causa de falhas antes de repetir validações.
+- Não repita suítes aprovadas quando suas garantias
+  não tenham sido afetadas por alterações posteriores.
+- Preservar verificações da CI não significa reproduzir
+  indiscriminadamente toda a CI no ambiente local.
+- Limite a documentação e os relatórios ao escopo afetado.
+- Não amplie o escopo para resolver problemas hipotéticos.
+- Preserve integralmente as garantias críticas de segurança.

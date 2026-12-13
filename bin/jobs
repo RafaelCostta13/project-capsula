@@ -1,0 +1,7 @@
+#!/usr/bin/env ruby
+require_relative "../config/environment"
+require "solid_queue/cli"
+
+DepositVideos::ValidationConfiguration.new if Rails.env.local?
+
+SolidQueue::Cli.start(ARGV)

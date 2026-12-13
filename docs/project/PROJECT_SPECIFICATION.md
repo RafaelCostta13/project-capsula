@@ -40,5 +40,9 @@ Esta especificação é o índice da base oficial. BUSINESS_RULES.md detalha reg
 
 Cada repositório terá AGENTS.md, README.md, skills pertinentes, documentação e testes próprios. RFs incrementais em um único bloco Markdown, com critérios de aceitação; não prescrever branches (geridas pelo responsável). Documentar alterações relevantes e resultados dos testes. Não registrar segredos nos documentos ou no Git.
 
-## 7. Condições de lançamento
+## 7. Ciclo de vida das cápsulas
+
+A publicação administrativa valida cadastro, capa e prazo civil e registra a primeira publicação. A comercialização depende também de autorização explícita e prontidão operacional e homologação da plataforma. O RF012 implementa rascunho, publicação, suspensão, retomada e retorno a rascunho em DEV/test. O encerramento de vendas, a abertura e a conclusão do ciclo dependem de mecanismos futuros. [Regras](BUSINESS_RULES.md) · [Plano de homologação](HOMOLOGATION_PLAN.md)
+
+## 8. Condições de lançamento
 A conclusão do planejamento não equivale à prontidão comercial. São necessários validação criptográfica, testes do laboratório de vídeo, integração e homologação, recuperação comprovada, seleção dos fornecedores, sustentabilidade financeira e revisão jurídica/privacidade, entre outras pendências registradas.
