@@ -63,3 +63,11 @@ AGENTS.md, README.md, skills pertinentes, documentação de banco/endpoints, ADR
 ## Ciclo de vida e disponibilidade comercial
 
 O PostgreSQL é a autoridade de estado, versão e histórico de primeira publicação. Em DEV, thumbnails de apresentação ficam em volumes dedicados. A API administrativa escreve e o servidor estático lê apenas o volume público. A distribuição entre VPS independentes depende da futura infraestrutura de produção. A coordenação futura com pagamentos usa a mesma linha da cápsula para arbitrar edição de data, retorno a rascunho e confirmação dos compromissos. A prontidão comercial considera homologação, configuração e disponibilidade por operação de forma independente do estado administrativo. [ADR](../adr/ADR-011-publicacao-e-capas.md)
+
+## Autoridade de nonces em DEV e TEST
+
+Uma instância PostgreSQL com rede, volume, papéis e migrations próprios
+conserva os contadores fora do domínio de restauração do banco primário. O
+monólito usa conexão direta e separa consulta de reserva. A restauração é
+coordenada fora da aplicação. Ausência de continuidade mantém as escritas
+bloqueadas. [ADR-014](../adr/ADR-014-autoridade-de-nonces.md)

@@ -28,8 +28,8 @@ administrativa. O formato do salt, por exemplo, não atesta sua origem.
 O limite de master_id vale para o perfil RF008. O serviço RF006 mantém
 compatibilidade com rótulos históricos opacos.
 
-Futuramente a Capsule API poderá produzir este perfil após aprovação da
-integração. Leitores devem selecionar explicitamente a versão e rejeitar
+O RF019 da Capsule API produz este perfil em DEV e TEST. Leitores devem
+selecionar explicitamente a versão e rejeitar
 versões desconhecidas. O registro histórico precisa preservar UUID, salt,
 ambiente, master_id, versão e geração. A importação usa esses dados para
 selecionar os parâmetros da derivação existente. [Contrato HKDF](KEY_DERIVATION.md)

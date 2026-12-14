@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Capsule API administrativa
-  version: 0.12.0
-  description: Contrato privado DEV/test do processo api-internal. A API pública possui contrato separado.
+  version: 1.14.0
+  description: Contrato privado DEV/TEST dos processos api-internal e api-custody. A API pública possui contrato separado.
 servers:
   - url: http://127.0.0.1:3001
     description: Loopback DEV com o override administrativo.
@@ -318,7 +318,7 @@ paths:
     post:
       operationId: issueAdminProof
       summary: Reautentica para uma finalidade sensível
-      description: Exige sessão completa, permissão explícita, senha atual e TOTP. A prova é vinculada à sessão e de uso único. A finalidade capsule_terms_update é acessível aos operadores de cápsulas. As finalidades de transição exigem capsule_publisher.
+      description: Exige sessão completa, permissão explícita, senha atual e TOTP. A prova é vinculada à sessão e de uso único. A finalidade capsule_terms_update é acessível aos operadores de cápsulas. As finalidades de transição e capsule_key_provision exigem capsule_publisher. Para capsule_key_provision informe capsule_uuid. Nas demais finalidades esse campo deve ser omitido.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -336,8 +336,17 @@ paths:
               required: [password, purpose, totp]
               properties:
                 password: { type: string, format: password, writeOnly: true, minLength: 1, maxLength: 72 }
-                purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_terms_update, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish] }
+                purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_terms_update, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish, capsule_key_provision] }
+                capsule_uuid: { type: string, format: uuid }
                 totp: { type: string, writeOnly: true, pattern: '^[0-9]{6}$' }
+              oneOf:
+                - properties:
+                    purpose: { type: string, enum: [capsule_key_provision] }
+                  required: [capsule_uuid]
+                - properties:
+                    purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_terms_update, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish] }
+                  not:
+                    required: [capsule_uuid]
       responses:
         "201":
           description: Autorização temporária.
@@ -572,7 +581,7 @@ paths:
     post:
       operationId: createAdminCapsule
       summary: Cria um rascunho
-      description: Exige capsules.create. A autoria vem da sessão. A data informada deve ser futura no calendário de America/Sao_Paulo.
+      description: Exige capsules.create. A autoria vem da sessão. A data informada deve ser futura no calendário de America/Sao_Paulo. Persiste os parâmetros criptográficos DEV na mesma transação do rascunho. Indisponibilidade da configuração ou falha de provisionamento retorna 503 e reverte a criação.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -923,6 +932,168 @@ paths:
         "422": { $ref: "#/components/responses/CapsulePublicationInvalid" }
         "503": { $ref: "#/components/responses/Unavailable" }
 
+  /api/v1/admin/capsules/{id}/crypto/parameters:
+    parameters:
+      - $ref: "#/components/parameters/CapsuleUuid"
+    get:
+      operationId: readCapsuleCryptoParameters
+      summary: Consulta parâmetros criptográficos históricos
+      description: Exige sessão administrativa com MFA e capsules.crypto_parameters.read. O formato da resposta é RF008 v1.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      responses:
+        "200": { $ref: "#/components/responses/CapsuleCryptoParametersResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleCryptoParametersMissing" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: backfillCapsuleCryptoParameters
+      summary: Cadastra parâmetros criptográficos de uma cápsula existente
+      description: Disponível em DEV e TEST. Exige MFA, capsules.create, origem autorizada e CSRF. Impede o cadastro quando há compromisso comercial ou histórico criptográfico incompatível. Se a cápsula já possui parâmetros, devolve o registro histórico.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, maxProperties: 0 }
+            example: {}
+      responses:
+        "200": { $ref: "#/components/responses/CapsuleCryptoParametersResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleConflict" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/crypto/parameters/export:
+    parameters:
+      - $ref: "#/components/parameters/CapsuleUuid"
+    get:
+      operationId: exportCapsuleCryptoParameters
+      summary: Exporta o JSON RF008 para o Capsule Key Manager
+      description: Exige sessão administrativa com MFA e capsules.crypto_parameters.read. Entrega o documento UTF-8 sem BOM e registra a exportação na auditoria.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      responses:
+        "200":
+          description: Parâmetros históricos em arquivo JSON RF008.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+            Content-Disposition:
+              schema: { type: string, example: 'attachment; filename="capsule-00112233-4455-4677-8899-aabbccddeeff-g1.json"' }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleCryptoParameters" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleCryptoParametersMissing" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/crypto/key:
+    post:
+      operationId: provisionCapsuleKey
+      summary: Provisiona a Capsule Key em DEV/TEST
+      description: Exige sessão administrativa com MFA, capsules.crypto_keys.provision, origem autorizada, CSRF e prova capsule_key_provision vinculada à sessão e à cápsula. Uma repetição com os mesmos bytes exige nova prova e preserva o registro inicial. A chave cadastrada aguarda confirmação de origem.
+      servers:
+        - url: http://127.0.0.1:3002
+          description: Processo privado api-custody no loopback DEV.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CapsuleUuid"
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/Csrf"
+        - name: X-Admin-Authorization
+          in: header
+          required: true
+          description: Prova sensível obtida em /api/v1/admin/auth/proofs.
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+      requestBody:
+        required: true
+        description: JSON secreto v1. Limite de 4096 bytes em UTF-8, sem BOM ou campos duplicados.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CapsuleKeyProvisioning" }
+      responses:
+        "201": { $ref: "#/components/responses/CapsuleKeyStatus" }
+        "200": { $ref: "#/components/responses/CapsuleKeyStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleKeyConflict" }
+        "413":
+          description: O JSON excede 4096 bytes. Acima do limite de transporte de 8192 bytes, o Puma responde diretamente com texto simples.
+          headers:
+            Cache-Control:
+              description: Aplicado quando a resposta é produzida pelo Rack.
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+            text/plain:
+              schema: { type: string }
+        "415": { $ref: "#/components/responses/InvalidMedia" }
+        "422": { $ref: "#/components/responses/InvalidFields" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/crypto/key/status:
+    get:
+      operationId: readCapsuleKeyStatus
+      summary: Consulta o estado de custódia em DEV/TEST
+      description: Exige sessão administrativa com MFA e capsules.crypto_keys.status.read. Só retorna metadados administrativos.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CapsuleUuid"
+      responses:
+        "200": { $ref: "#/components/responses/CapsuleKeyStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/CapsuleKeyConflict" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/capsules/{id}/crypto/nonce-status:
+    get:
+      operationId: readCapsuleNonceStatus
+      summary: Consulta a capacidade criptográfica da cápsula em DEV e TEST
+      description: Exige sessão administrativa com MFA e capsules.crypto_nonce_status.read. A indisponibilidade da autoridade é representada por 503.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - $ref: "#/components/parameters/CapsuleUuid"
+      responses:
+        "200":
+          description: Estado de escrita e capacidade, quando existe uma sequência inicializada.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CapsuleNonceStatus" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   securitySchemes:
     AdminSession: { type: apiKey, in: cookie, name: __Host-capsule_admin_session }
@@ -930,6 +1101,11 @@ components:
     AdminContext: { type: apiKey, in: cookie, name: __Host-capsule_admin_context_session }
     LocalAdminContext: { type: apiKey, in: cookie, name: capsule_admin_context_session_dev }
   parameters:
+    CapsuleUuid:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     Origin:
       name: Origin
       in: header
@@ -956,6 +1132,78 @@ components:
       description: Cookies host-only, SameSite=Lax, Path=/, sessão HttpOnly e Secure em HTTPS. O cookie CSRF correspondente é legível.
       schema: { type: string }
   schemas:
+    CapsuleNonceStatus:
+      type: object
+      additionalProperties: false
+      required: [capsule_uuid, status]
+      properties:
+        capsule_uuid: { type: string, format: uuid }
+        status: { type: string, enum: [not_provisioned, not_initialized, active, suspended, read_only, exhausted] }
+        policy_version: { type: integer, enum: [1] }
+        reserved_operations: { type: integer, format: int64, minimum: 0 }
+        maximum_operations: { type: integer, format: int64, enum: [67108864] }
+        remaining_operations: { type: integer, format: int64, minimum: 0 }
+        consumed_blocks: { type: integer, format: int64, minimum: 0 }
+        maximum_blocks: { type: integer, format: int64, enum: [35184372088832] }
+        remaining_blocks: { type: integer, format: int64, minimum: 0 }
+        operations_percent: { type: integer, minimum: 0, maximum: 100 }
+        blocks_percent: { type: integer, minimum: 0, maximum: 100 }
+        capacity_level: { type: string, enum: [normal, warning, critical, exhausted] }
+    CapsuleKeyProvisioning:
+      type: object
+      additionalProperties: false
+      required: [format_version, environment, master_id, capsule_uuid, salt, crypto_version, key_generation, capsule_key]
+      properties:
+        format_version: { type: integer, enum: [1] }
+        environment: { type: string, enum: [DEV, STAGING, PROD] }
+        master_id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Rótulo RF019 original com até 256 bytes UTF-8.
+        capsule_uuid: { type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' }
+        salt: { type: string, pattern: '^[0-9a-f]{64}$' }
+        crypto_version: { type: integer, enum: [1] }
+        key_generation: { type: integer, enum: [1] }
+        capsule_key: { type: string, writeOnly: true, pattern: '^[0-9a-f]{64}$' }
+    CapsuleKeyStatus:
+      type: object
+      additionalProperties: false
+      required: [capsule_uuid, status, crypto_version, key_generation, provisioned_at]
+      properties:
+        capsule_uuid: { type: string, format: uuid }
+        status: { type: string, enum: [not_provisioned, provisioned_unconfirmed] }
+        crypto_version: { type: integer, enum: [1] }
+        key_generation: { type: integer, enum: [1] }
+        provisioned_at: { type: string, format: date-time, nullable: true }
+    CapsuleCryptoParameters:
+      type: object
+      description: Documento RF008 limitado a 4096 bytes UTF-8 sem BOM.
+      additionalProperties: false
+      required: [format_version, environment, master_id, capsule_uuid, salt, crypto_version, key_generation]
+      properties:
+        format_version: { type: integer, enum: [1] }
+        environment: { type: string, enum: [DEV, STAGING, PROD] }
+        master_id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          description: Rótulo UTF-8 com conteúdo, até 256 bytes, sem controles Unicode Cc. Preserva espaços e normalização originais.
+        capsule_uuid:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+        salt: { type: string, pattern: '^[0-9a-f]{64}$' }
+        crypto_version: { type: integer, enum: [1] }
+        key_generation: { type: integer, enum: [1] }
+      example:
+        format_version: 1
+        environment: DEV
+        master_id: geracao-teste-A
+        capsule_uuid: 00112233-4455-4677-8899-aabbccddeeff
+        salt: '202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f'
+        crypto_version: 1
+        key_generation: 1
     CapsuleName:
       type: string
       minLength: 1
@@ -1168,6 +1416,36 @@ components:
           uniqueItems: true
           items: { type: string, pattern: '^adm-[0-9a-f]{32}$' }
   responses:
+    CapsuleKeyStatus:
+      description: Estado administrativo da chave operacional.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CapsuleKeyStatus" }
+    CapsuleKeyConflict:
+      description: Parâmetros ausentes, associação divergente, chave diferente já cadastrada ou chave duplicada.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    CapsuleCryptoParametersResult:
+      description: Parâmetros criptográficos históricos.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+        X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/CapsuleCryptoParameters" }
+    CapsuleCryptoParametersMissing:
+      description: A cápsula existe e ainda não tem parâmetros criptográficos. Código capsule_parameters_missing.
+      headers:
+        Cache-Control: { $ref: "#/components/headers/NoStore" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     CapsuleCoverInvalidMedia:
       description: O Content-Type deve identificar JPEG, PNG, WebP ou application/octet-stream.
       content:

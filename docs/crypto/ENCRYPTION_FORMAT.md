@@ -22,3 +22,9 @@ Os três UUIDs seguem o perfil v4 em ordem de rede da proposta. O cabeçalho de 
 **Leitura.** Usar tamanho limitado antes de alocar memória. Selecionar um parser conhecido e validar tipos, comprimentos, versões e geração. Reconstituir o cabeçalho esperado a partir do registro confiável do objeto solicitado e exigir igualdade byte a byte. Confiar apenas no cabeçalho recebido permitiria trocar um envelope inteiro por outro igualmente autêntico. Se houver revisões de conteúdo, cada revisão recebe identificador permanente distinto e o catálogo determina qual é a esperada.
 
 Comparar o SHA-256 com a referência preservada separadamente no catálogo ao armazenar, comparar réplicas, transferir e restaurar. O hash detecta corrupção. Quem pode substituir objeto e digest pode recomputar o hash. Em seguida autenticar GCM com a chave histórica, o nonce recebido, o AAD esperado e a tag completa. No Python, passar ciphertext || tag a AESGCM.decrypt. No Ruby, configurar decifrador GCM, chave, IV, auth_tag e auth_data antes de update/final. Reter toda saída de update privadamente até final ter sucesso. Em erro de identidade, chave, formato, versão, digest ou tag, abortar sem liberar bytes, resíduos parciais ou diagnóstico com segredos. Não encaminhar prévias nem gravar plaintext temporário antes da autenticação.
+
+O RF022 implementa esta estrutura em uma instância AES-GCM por objeto,
+com buffers internos de 64 KiB, inclusive para o SHA-256. A saída tem
+ciclo de vida delimitado pelo bloco de consumo de um arquivo privado
+anônimo. O verificador incremental descarta o plaintext de `update` e
+conclui a autenticação com `final`. [Integração](CAPSULE_API_INTEGRATION.md)

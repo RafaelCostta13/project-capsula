@@ -21,6 +21,7 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
   before do
     host! "localhost"
     stub_administration
+    stub_capsule_crypto
     Rails.application.reload_routes!
     travel_to(Time.utc(2026, 12, 11, 10))
     allow(Administration::ThumbnailFiles).to receive(:new).and_return(@files)

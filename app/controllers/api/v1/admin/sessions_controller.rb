@@ -73,12 +73,17 @@ module Api
         end
 
         def proof
-          body = input(%w[password purpose totp])
-          purpose = body["purpose"]
+          purpose = input["purpose"]
+          custody_proof = purpose == Administration::Policy::KEY_PROVISION_PROOF
+          body = input(custody_proof ? %w[capsule_uuid password purpose totp] : %w[password purpose totp])
+          uuid = body["capsule_uuid"]
+          if custody_proof && !(Rails.env.local? && uuid.is_a?(String) && CapsuleCryptography::KeyCustody::UUID.match?(uuid))
+            raise InvalidInput
+          end
           raise InvalidInput unless Administration::Policy::PROOF_PURPOSES.include?(purpose) &&
             Authentication::PasswordPolicy.valid_input?(body["password"])
 
-          value = flow.proof(@session, purpose:, password: body["password"], totp: totp!(body["totp"]), ip:)
+          value = flow.proof(@session, purpose:, password: body["password"], totp: totp!(body["totp"]), ip:, capsule_uuid: uuid)
           return invalid_authentication unless value
 
           render json: { authorization_token: value }, status: :created

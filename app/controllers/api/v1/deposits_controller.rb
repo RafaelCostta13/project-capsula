@@ -11,6 +11,8 @@ module Api
 
       VIDEO_VALIDATION_FIELDS = %i[duration_ms width height video_codec audio_codec frame_rate container_format validated_at
         validation_error_code].freeze
+      VIDEO_PROFILE_FIELDS = %i[video_profile compatibility_status compatibility_error_code].freeze
+      RESULT_FIELDS = %i[byte_size content_type duration_ms width height video_codec audio_codec frame_rate].freeze
 
       before_action :require_session
 
@@ -26,6 +28,10 @@ module Api
       rescue_from DepositVideos::ValidationRequest::Unavailable, DepositVideos::ValidationConfiguration::Invalid, with: :validation_unavailable
       rescue_from DepositVideos::Upload::Conflict, with: :video_conflict
       rescue_from Storage::Errors::Error, DepositVideoMultipart::Unavailable, with: :video_unavailable
+
+      rescue_from DepositVideos::ProcessingRequest::Failure, with: :processing_failure
+
+      rescue_from DepositVideos::FinalContent::Failure, with: :final_content_failure
 
       def create
         body = request.env.fetch("capsule.deposits.input")
@@ -71,10 +77,95 @@ module Api
 
       def show_video
         deposit = find_deposit(:deposit_id)
-        video = DepositVideo.unexpired.find_by!(deposit_id: deposit.id)
-        fields = video.as_json(only: VIDEO_FIELDS + VIDEO_VALIDATION_FIELDS)
+        video, processing, content = final_video(deposit)
+        fields = video.as_json(only: VIDEO_FIELDS + VIDEO_VALIDATION_FIELDS + VIDEO_PROFILE_FIELDS)
         fields["frame_rate"] = video.frame_rate&.to_f
+        fields["ready_for_preview"] = content.present?
+        fields["preview"] = content&.preview("/api/v1/deposits/#{deposit.id}/video/preview")
+        fields["processing"] = processing && serialize_processing(processing)
+        approval = video.approval
+        fields["approval"] = DepositVideos::Approval.serialize(approval, video) if content&.approved?(approval)
+        fields["approval"] ||= nil
+        fields["approval_status"] = fields["approval"] ? "approved" : "pending"
         render json: { video: fields }
+      end
+
+      def preview_video
+        deposit = find_deposit(:deposit_id)
+        video, _, content = final_video(deposit)
+        raise DepositVideos::FinalContent::Failure, "video_preview_unavailable" unless content
+
+        storage = Storage::Registry.fetch(:temporary_videos)
+        interval = requested_range(content)
+        stream = DepositVideos::PreviewStream.new(storage, content, interval)
+        stream.confirm_remote!
+        raise ActiveRecord::RecordNotFound unless video.expires_at.future?
+
+        response.set_header("Accept-Ranges", "bytes")
+        response.set_header("ETag", content.etag)
+        response.set_header("Content-Disposition", "inline")
+        response.set_header("Content-Security-Policy", "frame-ancestors 'self'")
+        response.set_header("Cross-Origin-Resource-Policy", "same-origin")
+
+        if interval == :unsatisfiable
+          response.set_header("Content-Range", "bytes */#{content.size}")
+          return head :range_not_satisfiable
+        end
+
+        response.content_type = "video/mp4"
+        response.charset = false
+        response.set_header("Content-Length", (interval ? interval.size : content.size).to_s)
+        if request.head?
+          self.response_body = ""
+        else
+          if interval
+            self.status = :partial_content
+            response.set_header("Content-Range", "bytes #{interval.begin}-#{interval.end}/#{content.size}")
+          end
+          self.response_body = stream
+        end
+      end
+
+      def approve_video
+        deposit = find_deposit(:deposit_id)
+        body = request.env.fetch("capsule.deposits.input")
+        version, digest = body.values_at("content_version_id", "content_sha256")
+        unless body.keys.sort == %w[content_sha256 content_version_id] && uuid?(version) &&
+            digest.is_a?(String) && Storage::Service::SHA256.match?(digest)
+          raise InvalidInput
+        end
+
+        approval, video, created = DepositVideos::Approval.new(deposit).approve(version, digest)
+        render json: DepositVideos::Approval.serialize(approval, video), status: created ? :created : :ok
+      end
+
+      def show_approval
+        video, _, content = final_video(find_deposit(:deposit_id))
+        approval = video.approval
+        raise ActiveRecord::RecordNotFound unless content&.approved?(approval)
+
+        render json: DepositVideos::Approval.serialize(approval, video)
+      end
+
+      def revoke_approval
+        DepositVideos::Approval.new(find_deposit(:deposit_id)).revoke
+        head :no_content
+      end
+
+      def show_processing
+        deposit = find_deposit(:deposit_id)
+        processing = deposit.with_lock("FOR NO KEY UPDATE") { DepositVideos::ProcessingRequest.new(deposit).show }
+        render json: { processing: serialize_processing(processing) }
+      end
+
+      def request_processing
+        processing = DepositVideos::ProcessingRequest.new(find_deposit(:deposit_id)).enqueue
+        render json: { processing: serialize_processing(processing) }, status: :accepted
+      end
+
+      def cancel_processing
+        processing = DepositVideos::ProcessingRequest.new(find_deposit(:deposit_id)).cancel
+        render json: { processing: serialize_processing(processing) }
       end
 
       def validate_video
@@ -99,9 +190,29 @@ module Api
 
         @session = Authentication::CustomerSessions.new(configuration).resolve(request.cookies[session_cookie])
         return failure(401) unless @session
-        return failure(403) if !request.get? && !Authentication::SessionToken.csrf_valid?(@session, request.headers["X-CSRF-Token"])
+        return failure(403) if !request.get? && !request.head? && !Authentication::SessionToken.csrf_valid?(@session, request.headers["X-CSRF-Token"])
 
         @session.touch_activity(configuration)
+      end
+
+      def final_video(deposit)
+        video = DepositVideo.unexpired.find_by!(deposit_id: deposit.id)
+        processing = video.processing
+        content = DepositVideos::FinalContent.select(video, processing) if deposit.status == "draft"
+        [ video, processing, content ]
+      end
+
+      def requested_range(content)
+        return if request.head?
+
+        validator = request.headers["If-Range"]
+        return if validator && validator != content.etag
+
+        DepositVideos::PreviewStream.range(request.headers["Range"], content.size)
+      end
+
+      def final_content_failure(error)
+        failure(error.status, code: error.message, message: "Não foi possível realizar a operação com o vídeo.")
       end
 
       def deposits
@@ -136,6 +247,17 @@ module Api
 
       def serialize(deposit)
         deposit.as_json(only: FIELDS)
+      end
+
+      def serialize_processing(processing)
+        result = RESULT_FIELDS.index_with { |field| processing.public_send("output_#{field}") }
+        result.merge(id: processing.id, status: processing.status, operation: processing.operation,
+          frame_rate: processing.output_frame_rate&.to_f, error_code: processing.processing_error_code)
+      end
+
+      def processing_failure(error)
+        response.set_header("Retry-After", error.retry_after.to_s) if error.retry_after
+        failure(error.status, code: error.message, message: "Não foi possível realizar a operação de processamento.")
       end
 
       def failure(status, **details)

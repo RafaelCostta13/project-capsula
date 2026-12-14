@@ -238,7 +238,7 @@ Os índices em `(user_id, created_at, id)` e `(user_id, capsule_id, created_at, 
 
 A criação toma `FOR SHARE` na cápsula publicada e avalia o prazo civil antes do INSERT, na mesma transação. O lock é incompatível com a escrita administrativa e compatível com criações simultâneas. [Privilégios](POSTGRESQL_ACCESS.md)
 
-## Vídeos temporários RF015 e RF016
+## Vídeos temporários
 
 | Coluna | Tipo e restrições |
 | --- | --- |
@@ -264,3 +264,87 @@ As colunas obrigatórias carecem de default no banco. A substituição troca a l
 | `validation_job_id`, `validation_requested_at` | `uuid`, `timestamp(6) without time zone` | Identidade do Active Job e horário da última solicitação manual aceita. |
 
 Os CHECKs exigem metadados técnicos e conclusão para `validated` e reservam esses campos ao resultado bem-sucedido. O UUID do Active Job usa o índice já existente de `solid_queue_jobs.active_job_id` para consultar a execução. A retenção da fila é independente da referência de vídeo. [Privilégios](POSTGRESQL_ACCESS.md)
+
+O RF017 adiciona `video_profile varchar(64)`, `compatibility_status varchar(32)` e `compatibility_error_code varchar(64)`, anuláveis e sem default. O CHECK exige que uma classificação pertença a um vídeo validado e que apenas a classificação `unsupported` tenha código de erro. Um original previamente validado sem perfil pode armazenar um UUID de job temporário para receber a classificação.
+
+## Processamento de vídeos RF017
+
+| Coluna | Tipo e restrições |
+| --- | --- |
+| `id` | PK `uuid` sem default, UUID v4 gerado pelo servidor. |
+| `deposit_video_id` | `uuid NOT NULL`, referência única a `deposit_videos.id` com `ON DELETE RESTRICT`. |
+| `video_profile`, `operation`, `status` | `varchar(64/16/32) NOT NULL`. CHECKs de operação `remux` ou `transcode` e estados `queued`, `processing`, `processed`, `processing_failed`, `cancelled`. Índice parcial de estados ativos. |
+| `output_storage_key`, `output_content_type` | `varchar(180/32)`. O CHECK identifica o prefixo temporário e o UUID do processamento. Índice único parcial para chave presente. |
+| `output_byte_size`, `output_duration_ms` | `bigint`. CHECKs de 1 a 40.000.000 bytes e de 1 a 60.000 ms. |
+| `output_width`, `output_height`, `output_frame_rate` | `integer`, `integer`, `numeric(12,6)`. Dimensões positivas dentro de 1920 × 1080 ou 1080 × 1920 e FPS positivo de até 30. |
+| `output_video_codec`, `output_audio_codec` | `varchar(64)`. H.264 e AAC opcional. |
+| `processing_error_code`, `processing_job_id`, `attempt_count` | `varchar(64)` anulável, `varchar(36) NOT NULL` e `integer NOT NULL DEFAULT 0`. |
+| `requested_at`, `started_at`, `completed_at`, `created_at`, `updated_at` | `timestamp(6)` sem fuso, UTC. Início e conclusão têm nulabilidade e ordem condicionadas ao estado. |
+
+Somente `processed` admite os metadados do objeto confirmado. Os campos do resultado ficam nulos nos outros estados. A chave usa um UUID independente para cada tentativa. O prazo vem de `deposit_videos.expires_at`. Uma nova solicitação depois de falha ou cancelamento reutiliza a referência e troca o ID do job.
+
+## Pré-visualização e aprovação RF018
+
+`deposit_videos` acrescenta `content_sha256 varchar(64)` anulável, `original_storage_status varchar(16) NOT NULL DEFAULT 'available'` e `original_discarded_at timestamp` anulável. O digest exige 64 caracteres hexadecimais minúsculos e classificação compatível. `discard_pending` e `discarded` exigem vídeo validado que necessitou de processamento e ausência de job de validação. Somente `discarded` exige timestamp de descarte. A checagem de estado permite enfileirar a revalidação de um compatível que ainda esteja sem hash.
+
+`deposit_video_processings` acrescenta `output_sha256 varchar(64)` e `output_version_id uuid`, ambos anuláveis para registros legados. Quando preenchidos, o CHECK exige par completo, digest hexadecimal minúsculo e UUID v4 igual ao último segmento da chave já confirmada, com estado `processed`. O índice único em `(deposit_video_id, id, output_version_id)` é alvo da FK composta da aprovação.
+
+`deposit_video_approvals` tem PK UUID v4 gerada na API e índice único em `deposit_video_id`. A FK para o vídeo é restritiva. A FK composta restritiva em `(deposit_video_id, deposit_video_processing_id, content_version_id)` vincula aprovações processadas ao resultado exato daquele vídeo. Para o original, `deposit_video_processing_id` é nulo e `content_version_id` é o próprio UUID do vídeo. Todos os demais campos são obrigatórios: `source varchar(9)`, `video_profile varchar(64)`, `content_sha256 varchar(64)`, `byte_size bigint`, `approved_at`, `created_at` e `updated_at` como timestamps UTC. O CHECK limita a origem, o perfil, o formato do digest e o tamanho entre 1 e 40.000.000 bytes. O processo público pode inserir e excluir aprovações. Atualizações exigiriam privilégios ausentes nos papéis operacionais.
+
+O rollback recusa execução se houver aprovação ou qualquer original com descarte iniciado. Em base elegível, a reversão remove as identidades RF018 e cancela referências pendentes de revalidação de originais já classificados. O procedimento de backfill é separado da migration. [Operação DEV](../operations/STORAGE_DEV.md)
+
+## Parâmetros criptográficos RF019
+
+| Coluna | Definição |
+| --- | --- |
+| `id` | UUID, PK, default `gen_random_uuid()` |
+| `capsule_id` | UUID obrigatório com FK para `capsules.id`, `ON DELETE RESTRICT` e `ON UPDATE RESTRICT` |
+| `environment` | Texto obrigatório. CHECK restringe a `DEV`, `STAGING` ou `PROD`. |
+| `master_id` | Texto obrigatório. CHECK exige de 1 a 256 bytes. A aplicação verifica UTF-8, caracteres de controle e conteúdo do rótulo. |
+| `salt` | `bytea` obrigatório, CHECK de 32 bytes e índice único global |
+| `crypto_version`, `key_generation` | Inteiros obrigatórios. CHECK exige 1 para ambos. |
+| `created_at` | `timestamp(6) without time zone`, obrigatório, persistido em UTC |
+
+O índice único de `(capsule_id, key_generation)` garante a associação única. A tabela histórica usa apenas `created_at`. `protect_capsule_parameters` rejeita UPDATE, DELETE e TRUNCATE. `protect_capsule_uuid` rejeita alterações de UUID em `capsules`, inclusive em cápsulas legadas. O dump do schema recria os gatilhos e as funções. A função `capsule_has_crypto_history(uuid)` retorna somente a presença de histórico de parâmetros na auditoria administrativa. [Privilégios](POSTGRESQL_ACCESS.md)
+
+## Custódia de chaves RF020
+
+`capsule_operational_keys` tem PK UUID com default `gen_random_uuid()`.
+Todas as colunas são obrigatórias. A FK UUID `capsule_key_parameter_id`
+restringe atualização e exclusão do parâmetro e tem índice único.
+`wrapped_key` e `key_identity` são `bytea`. O primeiro tem entre 112 e
+360 bytes em múltiplos de 8. A identidade tem exatamente 32 bytes e índice
+único. `kek_id` é texto ASCII com tamanho entre 1 e 64 e formato validado.
+`wrap_algorithm` é texto fixado em AES-256-KWP e `wrap_format_version` é
+inteiro fixado em 1. `created_at` é timestamp UTC original do cadastro.
+
+`capsule_key_custody_states` tem PK inteira fixa em 1, com `kek_id` no
+mesmo formato e dois HMACs `bytea` de 32 bytes em `kek_check` e
+`identity_check`. Ambos são obrigatórios. O gatilho de imutabilidade das
+duas tabelas veta UPDATE, DELETE e TRUNCATE. A migration recusa reversão
+quando existe material encapsulado. A carga do schema reinstala os gatilhos.
+
+`admin_auth_contexts.capsule_uuid` é UUID v4 obrigatório para a finalidade
+`capsule_key_provision` e nulo nas demais. A autorização usa o UUID para
+restringir a operação à associação informada. A existência da cápsula é
+verificada no provisionamento. [Custódia](../crypto/CAPSULE_KEY_CUSTODY.md)
+
+## Autoridade de nonces RF021
+
+O schema `nonce_authority` vive em outro PostgreSQL. `capsule_nonce_states`
+tem PK UUID gerada pelo PostgreSQL, UUID histórico e identidade HMAC
+`bytea` de 32 bytes, ambos únicos, ambiente DEV e versões inteiras fixadas
+em 1. O identificador histórico atravessa os bancos por validação explícita
+em vez de FK. Todos os campos da linha são obrigatórios. Contador,
+operações e blocos são `bigint` com default zero. O contador é igual ao
+total de operações, os valores são não negativos, e CHECKs limitam o
+orçamento e a coerência dos blocos consumidos. Os timestamps UTC são
+`timestamptz` e vêm do servidor da autoridade. O registro é monotônico e
+os gatilhos vetam redução, alteração histórica, exclusão e truncamento.
+
+`control` fixa a linha única de autorização, com UUID da autoridade, UUID
+da época, âncora de continuidade do RF020, ambiente DEV ou TEST, política
+e estado obrigatório. O instante de início do servidor fica associado a
+cada ativação. `events` registra inicialização, transição global, mudança
+de nível e a primeira recusa de orçamento de cada cápsula. A tabela cresce
+pelas transições e inicializações. A reversão estrutural é irreversível.

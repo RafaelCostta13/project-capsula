@@ -12,7 +12,9 @@ erDiagram
     users ||--o{ deposits : possui
     capsules ||--o{ deposits : recebe
     deposits ||--o| deposit_videos : referencia
+    deposit_videos ||--o| deposit_video_processings : processamento
     capsules ||--o| capsule_publications : registra_primeira_publicacao
+    capsules ||--o| capsule_key_parameters : preserva_parametros_criptograficos
     capsules ||--o{ capsule_covers : historico_de_capas
     capsule_covers |o--o| capsules : capa_vigente
     admin_users |o--o{ admin_audit_events : atribui
@@ -161,6 +163,18 @@ erDiagram
         timestamp created_at
         timestamp updated_at
     }
+    deposit_video_processings {
+        uuid id PK
+        uuid deposit_video_id FK,UK
+        string video_profile
+        string operation
+        string status
+        string output_storage_key UK
+        string processing_job_id
+        integer attempt_count
+        datetime requested_at
+    }
+
     capsule_publications {
         uuid capsule_id PK, FK
         timestamp published_at
@@ -223,3 +237,23 @@ flowchart TD
     Permissao --- Auditoria
     Preservacao --- Auditoria
 ```
+
+## Aprovação de vídeo temporário
+
+```mermaid
+erDiagram
+    DEPOSIT_VIDEOS ||--o| DEPOSIT_VIDEO_APPROVALS : "aprovação vigente"
+    DEPOSIT_VIDEO_PROCESSINGS o|--o| DEPOSIT_VIDEO_APPROVALS : "resultado exato"
+```
+
+A referência ao processamento é composta por vídeo, entidade de processamento e versão do resultado. Os três valores devem corresponder à mesma linha processada.
+
+## Custódia RF020
+
+```mermaid
+erDiagram
+    CAPSULES ||--o| CAPSULE_KEY_PARAMETERS : define
+    CAPSULE_KEY_PARAMETERS ||--o| CAPSULE_OPERATIONAL_KEYS : vincula
+```
+
+`capsule_key_custody_states` contém a linha única de continuidade do cofre.

@@ -134,7 +134,7 @@ module Administration
       end
     end
 
-    def proof(session, purpose:, password:, totp:, ip:)
+    def proof(session, purpose:, password:, totp:, ip:, capsule_uuid: nil)
       reserve!(:proof, ip:, identity: session.admin_user_id)
       with_session(session, purpose) do |admin, current, now|
         credential = current.credential
@@ -145,7 +145,7 @@ module Administration
         end
 
         credential.update!(last_totp_step: step)
-        issuance = create_context(admin, "proof", now, credential:, session: current, purpose:)
+        issuance = create_context(admin, "proof", now, credential:, session: current, purpose:, capsule_uuid:)
         @audit.record("reauthenticated", admin:, resource: issuance.record)
         issuance.token
       end
@@ -200,6 +200,7 @@ module Administration
 
     class InvalidCapsule < StandardError; end
     class CapsuleNotFound < StandardError; end
+    class CapsuleParametersMissing < StandardError; end
     class PublicationIncomplete < StandardError
       attr_reader :issues
 
@@ -217,13 +218,68 @@ module Administration
     }.freeze
 
     def create_capsule(session, attributes)
+      capsule_id = nil
       with_session(session, "capsules.create") do |admin, _, _|
         capsule = Capsule.new(**attributes, created_by_admin: admin)
         raise InvalidCapsule unless capsule.save
+        capsule_id = capsule.id
+        store_capsule_parameters!(capsule, admin, "capsule_parameters_created")
         changes = capsule.saved_changes.slice(*Capsule::EDITABLE_FIELDS).merge("state" => [ nil, capsule.state ])
         @audit.record("capsule_created", admin:, resource: capsule, field_changes: changes)
         capsule
       end
+    rescue CapsuleKeyParameter::Unavailable
+      record_capsule_parameters_failure(session.admin_user, capsule_id)
+      raise
+    end
+
+    def read_capsule_parameters(session, id, export: false)
+      with_session(session, Policy::CAPSULE_CRYPTO_READ) do |admin, _, _|
+        capsule = Capsule.find_by(id:) || raise(CapsuleNotFound)
+        parameters = capsule.key_parameters || raise(CapsuleParametersMissing)
+        @audit.record("capsule_parameters_exported", admin:, resource: capsule) if export
+        parameters
+      end
+    end
+
+    def backfill_capsule_parameters(session, id)
+      with_session(session, "capsules.create") do |admin, _, _|
+        raise Denied unless Rails.env.local?
+
+        capsule = Capsule.lock.find_by(id:) || raise(CapsuleNotFound)
+        next capsule.key_parameters if capsule.key_parameters
+        raise Conflict unless capsule.eligible_for_key_parameters_backfill?
+
+        store_capsule_parameters!(capsule, admin, "capsule_parameters_backfilled")
+      end
+    rescue CapsuleKeyParameter::Unavailable
+      record_capsule_parameters_failure(session.admin_user, id)
+      raise
+    rescue Conflict
+      record_capsule_parameters_failure(session.admin_user, id, outcome: "denied")
+      raise
+    end
+
+    def provision_capsule_key(session, id, input:, proof:)
+      with_session(session, Policy::KEY_PROVISION) do |admin, current, now|
+        authorization = authorization!(current, Policy::KEY_PROVISION_PROOF, proof, now, capsule_uuid: id)
+        custody = CapsuleCryptography::KeyCustody
+        custody.validate_input!(input)
+        parameters = custody.parameters!(id)
+        raise custody::Conflict unless input.except("capsule_key") == JSON.parse(parameters.export_json)
+        custody.with_secrets do |vault|
+          record, created = vault.provision(parameters, input.fetch("capsule_key"))
+          consumed_at = Time.current
+          raise Denied unless authorization.active_at?(consumed_at)
+
+          raise Denied unless authorization.update_columns(consumed_at:)
+          @audit.record(created ? "capsule_key_provisioned" : "capsule_key_repeated", admin:, resource: Capsule.new(id:),
+            field_changes: { kek_id: record.kek_id })
+          [ custody.status(parameters, record), created ]
+        end
+      end
+    rescue ActiveRecord::ActiveRecordError
+      raise CapsuleCryptography::KeyCustody::Unavailable, cause: nil
     end
 
     def update_capsule(session, id, attributes:, version:, proof:)
@@ -363,14 +419,16 @@ module Administration
     end
 
     def current_credential!(admin)
-      AdminMfaCredential.active.lock.find_by(admin_user: admin) || raise(Authentication::Configuration::Invalid)
+      scope = AdminMfaCredential.active
+      scope = ApiProfile.custody? ? scope.select(:id) : scope.lock
+      scope.find_by(admin_user: admin) || raise(Authentication::Configuration::Invalid)
     end
 
-    def create_context(admin, stage, now, credential: nil, session: nil, purpose: nil, deadline: nil)
+    def create_context(admin, stage, now, credential: nil, session: nil, purpose: nil, deadline: nil, capsule_uuid: nil)
       token = Authentication::SessionToken.generate
       csrf = Authentication::SessionToken.generate unless session
       expiry = [ now + Configuration.context_ttl, session&.expires_at, deadline ].compact.min
-      record = AdminAuthContext.create!(admin_user: admin, credential:, stage:, admin_session: session, purpose:,
+      record = AdminAuthContext.create!(admin_user: admin, credential:, stage:, admin_session: session, purpose:, capsule_uuid:,
         primary_digest: primary_digest(admin), token_digest: Authentication::SessionToken.digest(token),
         csrf_token_digest: Authentication::SessionToken.digest(csrf), created_at: now, expires_at: expiry)
       Issuance.new(record:, token:, csrf:)
@@ -416,10 +474,26 @@ module Administration
 
     public :with_session
 
-    def authorization!(session, purpose, value, now, stage: "proof")
+    def store_capsule_parameters!(capsule, admin, action)
+      parameters = CapsuleKeyParameter.create_for!(capsule)
+      @audit.record(action, admin:, resource: capsule)
+      parameters
+    rescue ActiveRecord::ActiveRecordError
+      raise CapsuleKeyParameter::Unavailable, "Parâmetros criptográficos indisponíveis", cause: nil
+    end
+
+    def record_capsule_parameters_failure(admin, id, outcome: "failure")
+      @audit.record("capsule_parameters_failed", admin:, outcome:, resource: Capsule.new(id:))
+    rescue ActiveRecord::ActiveRecordError
+      Rails.logger.warn("Falha ao auditar a operação de parâmetros criptográficos da cápsula #{id}")
+    end
+
+    def authorization!(session, purpose, value, now, stage: "proof", capsule_uuid: nil)
       digest = Authentication::SessionToken.digest(value)
-      context = AdminAuthContext.lock.find_by(token_digest: digest, admin_session: session, admin_user_id: session.admin_user_id,
-        credential_id: session.credential_id, purpose:, stage:) if digest
+      scope = AdminAuthContext.lock
+      scope = scope.select(:id, :consumed_at, :revoked_at, :expires_at, :attempts_count, :primary_digest) if ApiProfile.custody?
+      context = scope.find_by(token_digest: digest, admin_session: session, admin_user_id: session.admin_user_id,
+        credential_id: session.credential_id, purpose:, stage:, capsule_uuid:) if digest
       unless context&.active_at?(now) && context.primary_digest == primary_digest(session.admin_user)
         raise Denied
       end

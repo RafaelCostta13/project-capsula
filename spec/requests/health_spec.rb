@@ -59,11 +59,15 @@ RSpec.describe "Health checks", type: :request do
       "/api/v1/auth/mfa/proofs", "/api/v1/auth/mfa/complete",
       "/api/v1/capsules", "/api/v1/capsules/:id",
       "/api/v1/deposits", "/api/v1/deposits/:id", "/api/v1/deposits", "/api/v1/deposits/:id",
-      "/api/v1/deposits/:deposit_id/video", "/api/v1/deposits/:deposit_id/video", "/api/v1/deposits/:deposit_id/video/validation")
+      "/api/v1/deposits/:deposit_id/video", "/api/v1/deposits/:deposit_id/video", "/api/v1/deposits/:deposit_id/video/validation",
+      "/api/v1/deposits/:deposit_id/video/processing", "/api/v1/deposits/:deposit_id/video/processing",
+      "/api/v1/deposits/:deposit_id/video/processing/cancel", "/api/v1/deposits/:deposit_id/video/preview",
+      "/api/v1/deposits/:deposit_id/video/approval", "/api/v1/deposits/:deposit_id/video/approval",
+      "/api/v1/deposits/:deposit_id/video/approval")
     catalog_verbs = routes.select { |route| route.defaults[:controller] == "api/v1/catalog" }.map(&:verb)
     expect(catalog_verbs).to eq(%w[GET GET])
     deposit_verbs = routes.select { |route| route.defaults[:controller] == "api/v1/deposits" }.map(&:verb)
-    expect(deposit_verbs).to eq(%w[GET GET POST PATCH GET POST PUT])
+    expect(deposit_verbs).to eq(%w[GET GET POST PATCH GET POST GET POST POST GET|HEAD GET POST DELETE PUT])
   end
 
   it "filtra campos sensíveis da configuração de logging" do

@@ -32,6 +32,10 @@ class AuthenticationHttp
   DEPOSITS_PATH = "/api/v1/deposits"
   DEPOSIT_MEMBER = %r{\A/api/v1/deposits/[^/.]+\z}
   DEPOSIT_VIDEO = %r{\A/api/v1/deposits/[^/.]+/video\z}
+  DEPOSIT_VIDEO_PROCESSING = %r{\A/api/v1/deposits/[^/.]+/video/processing\z}
+  DEPOSIT_VIDEO_PROCESSING_CANCEL = %r{\A/api/v1/deposits/[^/.]+/video/processing/cancel\z}
+  DEPOSIT_VIDEO_PREVIEW = %r{\A/api/v1/deposits/[^/.]+/video/preview\z}
+  DEPOSIT_VIDEO_APPROVAL = %r{\A/api/v1/deposits/[^/.]+/video/approval\z}
   DEPOSIT_VIDEO_VALIDATION = %r{\A/api/v1/deposits/[^/.]+/video/validation\z}
   DEPOSIT_WRITE_HEADERS = %w[content-type x-csrf-token].freeze
   ERRORS = {
@@ -94,7 +98,7 @@ class AuthenticationHttp
 
     method, = route
     return rejection(404, cors) unless env["REQUEST_METHOD"] == method
-    return rejection(403, cors) if cors.empty? && (method != "GET" || !origin.nil?)
+    return rejection(403, cors) if cors.empty? && (!%w[GET HEAD].include?(method) || !origin.nil?)
     raw_query = env.fetch("QUERY_STRING", "")
     if deposits && path == DEPOSITS_PATH && method == "GET"
       query = parse_flat_query(raw_query)
@@ -111,6 +115,15 @@ class AuthenticationHttp
     if deposits && method == "PUT"
       env["capsule.deposits.video_upload"] = [ env["rack.input"], env["CONTENT_TYPE"], env["CONTENT_LENGTH"] ]
       env.delete("CONTENT_TYPE")
+    elsif deposits && method == "POST" && (DEPOSIT_VIDEO_PROCESSING.match?(path) || DEPOSIT_VIDEO_PROCESSING_CANCEL.match?(path))
+      first = env["rack.input"]&.read(1).to_s
+      unless first.empty?
+        return rejection(415, cors) unless Rack::Request.new(env).media_type == "application/json"
+
+        raw = first + env["rack.input"].read(MAX_BODY).to_s
+        return rejection(413, cors) if raw.bytesize > MAX_BODY
+        return rejection(400, cors) unless raw.match?(/\A[ \t\r\n]*\{[ \t\r\n]*\}[ \t\r\n]*\z/n)
+      end
     elsif %w[POST PATCH].include?(method) && !(deposits && DEPOSIT_VIDEO_VALIDATION.match?(path))
       error = prepare_payload(env, route, registration:, recovery:, mfa:, deposits:)
       return rejection(error, cors) if error
@@ -122,6 +135,10 @@ class AuthenticationHttp
     env["CONTENT_LENGTH"] = "0"
     env["action_dispatch.request.request_parameters"] = {}
     status, headers, body = @app.call(env)
+    if DEPOSIT_VIDEO_PREVIEW.match?(path)
+      cors["access-control-expose-headers"] = "Content-Length, Content-Range, Accept-Ranges, ETag" if cors.present?
+      headers["cache-control"] = "private, no-store"
+    end
     [ status, no_store(headers, cors), body ]
   rescue Authentication::Configuration::Invalid
     rejection(503, cors || {})
@@ -177,6 +194,20 @@ class AuthenticationHttp
       return [ "GET", [] ] if method == "GET"
 
       [ "PATCH", DEPOSIT_WRITE_HEADERS ] if method == "PATCH"
+    elsif Rails.env.local? && DEPOSIT_VIDEO_PREVIEW.match?(path)
+      [ method, %w[range if-range] ] if %w[GET HEAD].include?(method)
+    elsif Rails.env.local? && DEPOSIT_VIDEO_APPROVAL.match?(path)
+      case method
+      when "GET" then [ method, [] ]
+      when "POST" then [ method, DEPOSIT_WRITE_HEADERS ]
+      when "DELETE" then [ method, %w[x-csrf-token] ]
+      end
+    elsif Rails.env.local? && DEPOSIT_VIDEO_PROCESSING.match?(path)
+      return [ "GET", [] ] if method == "GET"
+
+      [ "POST", DEPOSIT_WRITE_HEADERS ] if method == "POST"
+    elsif Rails.env.local? && DEPOSIT_VIDEO_PROCESSING_CANCEL.match?(path)
+      [ "POST", DEPOSIT_WRITE_HEADERS ] if method == "POST"
     elsif Rails.env.local? && DEPOSIT_VIDEO_VALIDATION.match?(path)
       [ "POST", %w[x-csrf-token] ] if method == "POST"
     elsif Rails.env.local? && DEPOSIT_VIDEO.match?(path)
@@ -234,8 +265,13 @@ class AuthenticationHttp
   def preflight(env, route, cors)
     method, allowed = route
     requested = env.fetch("HTTP_ACCESS_CONTROL_REQUEST_HEADERS", "").split(",").map { |header| header.strip.downcase }
+    required = if DEPOSIT_VIDEO_PROCESSING.match?(env["PATH_INFO"]) || DEPOSIT_VIDEO_PROCESSING_CANCEL.match?(env["PATH_INFO"])
+      %w[x-csrf-token]
+    else
+      allowed
+    end
     unless cors.present? && env["HTTP_ACCESS_CONTROL_REQUEST_METHOD"] == method &&
-        (requested - allowed).empty? && (method != "POST" || (allowed - requested).empty?)
+        (requested - allowed).empty? && (method != "POST" || (required - requested).empty?)
       return rejection(403)
     end
 
@@ -250,7 +286,7 @@ class AuthenticationHttp
   end
 
   def no_store(headers, cors)
-    result = headers.merge(cors).merge("cache-control" => "no-store")
+    result = headers.merge(cors).merge("cache-control" => headers["cache-control"] == "private, no-store" ? "private, no-store" : "no-store")
     vary = result.fetch("vary", "")
     result["vary"] = ([ "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers" ] +
       vary.split(",").map(&:strip)).uniq.join(", ")

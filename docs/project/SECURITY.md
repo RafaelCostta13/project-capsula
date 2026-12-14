@@ -11,7 +11,8 @@ Acesso somente ao próprio conteúdo; nenhuma abertura antecipada ordinária; ad
 - AES-256-GCM para vídeos e mensagens. SHA-256 para integridade dos objetos criptografados. Não inventar algoritmos; usar bibliotecas consolidadas (OpenSSL/Ruby e Cryptography/Python).
 - Criptografar uma vez e armazenar cópias do mesmo objeto criptografado. Preservar nonce, tag, versão e metadados necessários para restauração.
 - Nonce exclusivo por operação sob a mesma chave, inclusive mensagens, retries e restaurações. Definir estratégia de unicidade, limites de uso por chave e formato autenticado antes da implementação; capacidade comercial ilimitada não elimina limites criptográficos.
-- Chaves operacionais nunca no navegador, Git, logs ou em texto puro no banco. MASTER nunca em servidor, .env, backups online ou repositórios. Gerenciador/cofre operacional e transferência segura pendentes.
+- Capsule Keys são protegidas em repouso e transitam temporariamente pelo cliente administrativo autorizado no fluxo manual. A API pública, o navegador público e workers de mídia ficam fora do fluxo. A MASTER permanece offline, fora do servidor, de .env, backups online e repositórios.
+- Em DEV/TEST, o RF020 usa AES-256-KWP, KEK independente e segredo de identidade independente da KEK. Os arquivos são montados somente no processo de custódia. A confirmação inicial independente é pré-condição de uso operacional. Produção, rotação e recuperação abrangente seguem em homologação. [Custódia](../crypto/CAPSULE_KEY_CUSTODY.md)
 
 A derivação conceitual é HKDF(MASTER, salt, contexto + UUID, 32 bytes). A codificação exata dos parâmetros, separação de domínio, versão e vetores de teste deverão ser especificados e preservados; não tratar esta expressão como contrato binário implementável.
 
@@ -36,3 +37,26 @@ Verificar cópias criptografadas via SHA-256 sem acessar memórias em claro; rep
 
 ## 8. Privacidade e resposta a incidentes
 Minimização de dados; sem CPF no cadastro, dados de cartão, análise semântica rotineira, venda de dados, treinamento de IA com memórias ou exposição pública. Direitos legais e exceções requerem procedimento auditado; não presumir que selamento elimina direitos. Revisão jurídica pré-lançamento e plano de incidentes obrigatórios. Definir retenção de logs, backups, dados financeiros e tratamento de solicitações. Monitoramento independente, testes de restauração e documentação de recuperação. Nenhum teste utiliza memórias reais em DEV/STAGING.
+
+## Continuidade de nonces em DEV e TEST
+
+Nonce e orçamento são reservados juntos pela identidade efetiva da chave. A
+autoridade PostgreSQL fica fora do domínio de restauração primário. Após
+reinício da autoridade, a retomada sintética exige reconciliação e uma nova
+época. A evidência externa e a exclusão de escritores obsoletos são partes
+do procedimento de recuperação. Durabilidade física, fencing da cifra e
+orçamento definitivo permanecem sujeitos a homologação.
+[Procedimento](../operations/NONCE_AUTHORITY_DEV.md)
+
+## Execução criptográfica sintética
+
+O perfil interno de execução única `worker-crypto` exige DEV ou TEST,
+login PostgreSQL próprio e associação histórica reservada ao ensaio.
+O serviço usa uma credencial S3 de leitura dos prefixos temporários e
+os segredos de custódia montados somente para leitura. O commit da
+reserva RF021 imediatamente anterior ao AES-GCM confirma época,
+continuidade e autorização naquele instante. A suspensão exige
+encerrar processos antigos e descartar reservas em memória. A exclusão
+durável de escritores obsoletos continua em RT-044. Logs registram
+códigos fixos e a finalidade, e o verificador descarta o plaintext.
+[Operação DEV](../operations/CRYPTO_WORKER_DEV.md)

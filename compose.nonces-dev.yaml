@@ -1,0 +1,117 @@
+x-nonce-client: &nonce-client
+  NONCE_DB_HOST: nonce-db
+  NONCE_DB_PORT: "5432"
+  NONCE_DB_NAME: "${NONCE_DB_NAME:-capsule_nonces_development}"
+  NONCE_AUTHORITY_ENVIRONMENT: "${NONCE_AUTHORITY_ENVIRONMENT:-DEV}"
+  NONCE_AUTHORITY_ID: "${NONCE_AUTHORITY_ID:-}"
+  NONCE_POLICY_VERSION: "${NONCE_POLICY_VERSION:-1}"
+
+x-nonce-primary-client: &nonce-primary-client
+  <<: *nonce-client
+  RAILS_ENV: "${RAILS_ENV:-development}"
+  RAILS_LOG_LEVEL: info
+  DB_HOST: db
+  DB_PORT: "${DB_PORT:-5432}"
+  DB_USER: capsule_custody
+  DB_PASSWORD: "${CUSTODY_DB_PASSWORD:-}"
+  NONCE_AUTHORITY_EPOCH: "${NONCE_AUTHORITY_EPOCH:-}"
+
+services:
+  nonce-db:
+    image: postgres:17.12-bookworm
+    profiles: [nonces]
+    command:
+      - postgres
+      - -c
+      - timezone=UTC
+      - -c
+      - log_error_verbosity=terse
+      - -c
+      - log_min_error_statement=panic
+      - -c
+      - log_parameter_max_length=0
+      - -c
+      - log_parameter_max_length_on_error=0
+    environment:
+      POSTGRES_PASSWORD: "${NONCE_POSTGRES_PASSWORD:-}"
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    networks: [nonce-database]
+    volumes:
+      - nonce_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    stop_grace_period: 35s
+
+  nonce-bootstrap:
+    image: postgres:17.12-bookworm
+    profiles: [nonces]
+    depends_on:
+      nonce-db:
+        condition: service_healthy
+    environment:
+      <<: *nonce-client
+      NONCE_POSTGRES_PASSWORD: "${NONCE_POSTGRES_PASSWORD:-}"
+      NONCE_MIGRATE_PASSWORD: "${NONCE_MIGRATE_PASSWORD:-}"
+      NONCE_OPERATOR_PASSWORD: "${NONCE_OPERATOR_PASSWORD:-}"
+      NONCE_RESERVE_PASSWORD: "${NONCE_RESERVE_PASSWORD:-}"
+      NONCE_READ_PASSWORD: "${NONCE_READ_PASSWORD:-}"
+    volumes:
+      - ./db/init-nonce-roles.sh:/init-nonce-roles.sh:ro
+    entrypoint: ["bash", "/init-nonce-roles.sh"]
+    networks: [nonce-database]
+
+  api-internal:
+    environment:
+      <<: *nonce-client
+      NONCE_DB_PASSWORD: "${NONCE_READ_PASSWORD:-}"
+    networks: [nonce-database]
+
+  nonce-operations:
+    image: capsule-api:0.1.0-dev
+    profiles: [nonces]
+    init: true
+    command: ["bin/rails", "-T", "nonce"]
+    ulimits:
+      core: 0
+    environment:
+      <<: *nonce-primary-client
+      API_PROFILE: custody
+      CAPSULE_CRYPTO_ENVIRONMENT: DEV
+      CAPSULE_KEK_ID: "${CAPSULE_KEK_ID:-}"
+      CAPSULE_KEK_FILE: /run/secrets/capsule-kek
+      CAPSULE_KEY_IDENTITY_SECRET_FILE: /run/secrets/capsule-key-identity
+    networks: [admin-database, nonce-database]
+    volumes:
+      - type: bind
+        source: "${CAPSULE_KEK_FILE:-/etc/capsule/dev/capsule-kek}"
+        target: /run/secrets/capsule-kek
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CAPSULE_KEY_IDENTITY_SECRET_FILE:-/etc/capsule/dev/capsule-key-identity}"
+        target: /run/secrets/capsule-key-identity
+        read_only: true
+        bind:
+          create_host_path: false
+
+  nonce-validation:
+    image: capsule-api:0.1.0-dev
+    profiles: [nonces]
+    init: true
+    command: ["bin/rails", "-T", "nonce"]
+    environment:
+      <<: *nonce-primary-client
+      API_PROFILE: nonce_validation
+      NONCE_VALIDATION_ENABLED: "true"
+    networks: [admin-database, nonce-database]
+
+networks:
+  nonce-database:
+    internal: true
+
+volumes:
+  nonce_data:

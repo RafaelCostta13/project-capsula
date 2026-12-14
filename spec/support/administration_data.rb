@@ -19,6 +19,12 @@ module AdministrationData
     allow(ApiProfile).to receive(:current).and_return("admin")
   end
 
+  def stub_capsule_crypto(environment: "DEV", master_id: "cápsula-test-sintética")
+    allow(ENV).to receive(:[]).and_call_original
+    allow(ENV).to receive(:[]).with("CAPSULE_CRYPTO_ENVIRONMENT").and_return(environment)
+    allow(ENV).to receive(:[]).with("CAPSULE_CRYPTO_MASTER_ID").and_return(master_id)
+  end
+
   def enabled_admin(role: "security_operator")
     admin = AdminUser.create!(name: "Operador sintético", email: "#{SecureRandom.hex(8)}@example.invalid",
       password: NEW_PASSWORD, role:, status: "enabled")

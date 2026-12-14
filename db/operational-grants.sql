@@ -1,7 +1,7 @@
 -- Migration principal. Reapply this allowlist after each schema change.
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision;
-REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
 ALTER DEFAULT PRIVILEGES REVOKE ALL ON ROUTINES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE ALL ON SEQUENCES FROM PUBLIC;
@@ -73,6 +73,10 @@ GRANT UPDATE (name, description, opening_date, price_cents, currency, lock_versi
 ON capsules TO capsule_admin;
 
 GRANT SELECT, INSERT ON capsule_publications TO capsule_admin;
+GRANT SELECT ON capsule_key_parameters TO capsule_admin;
+GRANT INSERT (capsule_id, environment, master_id, salt, crypto_version, key_generation, created_at)
+ON capsule_key_parameters TO capsule_admin;
+GRANT EXECUTE ON FUNCTION public.capsule_has_crypto_history(uuid) TO capsule_admin;
 GRANT SELECT ON capsule_covers TO capsule_admin;
 GRANT INSERT (capsule_id, width, height, created_at, updated_at) ON capsule_covers TO capsule_admin;
 
@@ -85,15 +89,34 @@ GRANT EXECUTE ON FUNCTION public.capsule_has_deposit_commitments(uuid) TO capsul
 GRANT SELECT, DELETE ON deposit_videos TO capsule_public;
 GRANT INSERT (id, deposit_id, storage_key, byte_size, content_type, status, uploaded_at, expires_at, created_at, updated_at)
 ON deposit_videos TO capsule_public;
-GRANT UPDATE (status, validation_error_code, validation_job_id, validation_requested_at, updated_at)
+GRANT UPDATE (status, validation_error_code, validation_job_id, validation_requested_at, updated_at, original_storage_status, original_discarded_at)
 ON deposit_videos TO capsule_public;
 GRANT SELECT (job_id) ON solid_queue_failed_executions TO capsule_public;
 
-GRANT SELECT (id, status) ON deposits TO capsule_worker;
+GRANT SELECT (id, status, capsule_id) ON deposits TO capsule_worker;
+GRANT EXECUTE ON FUNCTION public.lock_capsule_for_deposit(uuid) TO capsule_worker;
 GRANT SELECT ON deposit_videos TO capsule_worker;
 GRANT UPDATE (status, duration_ms, width, height, video_codec, audio_codec, frame_rate, container_format,
-  validated_at, validation_started_at, validation_error_code, validation_job_id, updated_at)
+  validated_at, validation_started_at, validation_error_code, validation_job_id, updated_at,
+  video_profile, compatibility_status, compatibility_error_code, content_sha256)
 ON deposit_videos TO capsule_worker;
+
+GRANT SELECT, DELETE ON deposit_video_processings TO capsule_public;
+GRANT INSERT (id, deposit_video_id, video_profile, operation, status, processing_job_id,
+  attempt_count, requested_at, started_at, completed_at, processing_error_code, created_at, updated_at)
+ON deposit_video_processings TO capsule_public;
+GRANT UPDATE (operation, status, processing_job_id, attempt_count, requested_at, started_at, completed_at,
+  processing_error_code, updated_at) ON deposit_video_processings TO capsule_public;
+
+GRANT SELECT ON deposit_video_processings TO capsule_worker;
+GRANT UPDATE (status, attempt_count, started_at, completed_at, processing_error_code, updated_at,
+  output_storage_key, output_byte_size, output_content_type, output_duration_ms, output_width, output_height,
+  output_video_codec, output_audio_codec, output_frame_rate, output_sha256, output_version_id) ON deposit_video_processings TO capsule_worker;
+
+GRANT SELECT, DELETE ON deposit_video_approvals TO capsule_public;
+GRANT INSERT (id, deposit_video_id, deposit_video_processing_id, content_version_id, source,
+  video_profile, content_sha256, byte_size, approved_at, created_at, updated_at)
+ON deposit_video_approvals TO capsule_public;
 
 -- Active Record migration check for normal app and workers, without permissions on schema metadata writes.
 GRANT SELECT ON schema_migrations, ar_internal_metadata TO capsule_public, capsule_worker, capsule_admin;
@@ -106,3 +129,34 @@ BEGIN
     EXECUTE 'REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM capsule_dev';
   END IF;
 END $$;
+
+-- RF020: revoke both relation and column grants before rebuilding the projection.
+REVOKE ALL (id, capsule_key_parameter_id, wrapped_key, key_identity, kek_id, wrap_algorithm, wrap_format_version, created_at)
+ON capsule_operational_keys FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+REVOKE ALL (id, kek_id, kek_check, identity_check)
+ON capsule_key_custody_states FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+
+-- Routine administration reads only the status projection.
+GRANT SELECT (capsule_key_parameter_id, created_at) ON capsule_operational_keys TO capsule_admin;
+GRANT SELECT (id) ON capsules TO capsule_custody;
+GRANT SELECT ON capsule_key_parameters, capsule_operational_keys, capsule_key_custody_states TO capsule_custody;
+GRANT INSERT (capsule_key_parameter_id, wrapped_key, key_identity, kek_id, wrap_algorithm, wrap_format_version, created_at)
+ON capsule_operational_keys TO capsule_custody;
+GRANT SELECT ON admin_users, admin_sessions TO capsule_custody;
+-- Row locks coordinate session expiry, revocation and credential replacement.
+GRANT UPDATE (updated_at) ON admin_users TO capsule_custody;
+GRANT UPDATE (last_seen_at, updated_at) ON admin_sessions TO capsule_custody;
+GRANT SELECT (id, admin_user_id, retired_at) ON admin_mfa_credentials TO capsule_custody;
+GRANT SELECT (id, token_digest, admin_session_id, admin_user_id, credential_id, purpose, stage, capsule_uuid,
+  consumed_at, revoked_at, expires_at, attempts_count, primary_digest) ON admin_auth_contexts TO capsule_custody;
+GRANT UPDATE (consumed_at) ON admin_auth_contexts TO capsule_custody;
+GRANT INSERT, SELECT (id) ON admin_audit_events TO capsule_custody;
+GRANT SELECT ON schema_migrations, ar_internal_metadata TO capsule_custody;
+
+-- RF022: synthetic one-shot encryption reader, with no write or queue privileges.
+REVOKE ALL (id, state, opening_date) ON capsules FROM capsule_crypto;
+REVOKE ALL (id, capsule_id, user_id, status) ON deposits FROM capsule_crypto;
+GRANT SELECT (id, state, opening_date) ON capsules TO capsule_crypto;
+GRANT SELECT (id, capsule_id, user_id, status) ON deposits TO capsule_crypto;
+GRANT SELECT ON capsule_key_parameters, capsule_operational_keys, capsule_key_custody_states,
+  deposit_videos, deposit_video_processings, deposit_video_approvals, schema_migrations, ar_internal_metadata TO capsule_crypto;

@@ -4,7 +4,8 @@ module Storage
   class Configuration
     DEV_ENDPOINTS = {
       primary: "http://storage-primary:8333", secondary: "http://storage-secondary:8333",
-      temporary_videos: "http://storage-primary:8333", video_validation: "http://storage-primary:8333"
+      temporary_videos: "http://storage-primary:8333", video_validation: "http://storage-primary:8333",
+      video_processing: "http://storage-primary:8333", video_encryption: "http://storage-primary:8333"
     }.freeze
     DEV_BUCKET = "capsule-dev-objects"
     TEMPORARY_VIDEO_BUCKET = "capsule-dev-temporary-videos"
@@ -53,7 +54,7 @@ module Storage
     private
 
     def temporary_video_bucket?
-      %i[temporary_videos video_validation].include?(id)
+      %i[temporary_videos video_validation video_processing video_encryption].include?(id)
     end
 
     def required(env, name)

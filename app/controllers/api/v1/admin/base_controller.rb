@@ -18,7 +18,7 @@ module Api
         private
 
         def require_admin_profile
-          failure(404) unless ApiProfile.admin? && configuration
+          failure(404) unless ApiProfile.private_http? && configuration
         end
 
         def require_session(csrf:)

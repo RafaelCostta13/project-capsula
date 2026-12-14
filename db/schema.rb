@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -47,12 +47,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
     t.datetime "expires_at", null: false
     t.datetime "consumed_at"
     t.datetime "revoked_at"
+    t.uuid "capsule_uuid"
     t.index ["admin_session_id"], name: "index_admin_auth_contexts_on_admin_session_id"
     t.index ["admin_user_id", "credential_id"], name: "index_admin_auth_contexts_on_admin_user_id_and_credential_id"
     t.index ["admin_user_id"], name: "index_admin_auth_contexts_on_admin_user_id"
     t.index ["expires_at"], name: "index_admin_auth_contexts_on_expires_at"
     t.index ["token_digest"], name: "index_admin_auth_contexts_on_token_digest", unique: true
-    t.check_constraint "NOT uuid_extract_version(id) IS DISTINCT FROM 4 AND primary_digest IS NOT NULL AND (primary_digest::text COLLATE \"C\") ~ '^[0-9a-f]{64}$'::text AND token_digest IS NOT NULL AND (token_digest::text COLLATE \"C\") ~ '^[0-9a-f]{64}$'::text AND ((stage::text = ANY (ARRAY['onboarding'::character varying::text, 'signin'::character varying::text, 'repair'::character varying::text])) AND admin_session_id IS NULL AND purpose IS NULL AND csrf_token_digest IS NOT NULL AND (csrf_token_digest::text COLLATE \"C\") ~ '^[0-9a-f]{64}$'::text AND csrf_token_digest::text <> token_digest::text AND (stage::text = 'onboarding'::text) = (credential_id IS NULL) OR (stage::text = ANY (ARRAY['proof'::character varying::text, 'replace'::character varying::text])) AND admin_session_id IS NOT NULL AND credential_id IS NOT NULL AND csrf_token_digest IS NULL AND purpose IS NOT NULL AND (purpose::text = ANY (ARRAY['password_change'::character varying::text, 'authenticator'::character varying::text, 'renew_codes'::character varying::text, 'capsule_terms_update'::character varying::text, 'capsule_publish'::character varying::text, 'capsule_suspend'::character varying::text, 'capsule_resume'::character varying::text, 'capsule_unpublish'::character varying::text])) AND (stage::text <> 'replace'::text OR purpose::text = 'authenticator'::text))", name: "admin_context_kind"
+    t.check_constraint "NOT uuid_extract_version(id) IS DISTINCT FROM 4 AND primary_digest IS NOT NULL AND (primary_digest::text COLLATE \"C\") ~ '^[0-9a-f]{64}$'::text AND token_digest IS NOT NULL AND (token_digest::text COLLATE \"C\") ~ '^[0-9a-f]{64}$'::text AND ((stage::text = ANY (ARRAY['onboarding'::character varying, 'signin'::character varying, 'repair'::character varying]::text[])) AND admin_session_id IS NULL AND purpose IS NULL AND csrf_token_digest IS NOT NULL AND (csrf_token_digest::text COLLATE \"C\") ~ '^[0-9a-f]{64}$'::text AND csrf_token_digest::text <> token_digest::text AND (stage::text = 'onboarding'::text) = (credential_id IS NULL) OR (stage::text = ANY (ARRAY['proof'::character varying, 'replace'::character varying]::text[])) AND admin_session_id IS NOT NULL AND credential_id IS NOT NULL AND csrf_token_digest IS NULL AND purpose IS NOT NULL AND (purpose::text = ANY (ARRAY['password_change'::character varying, 'authenticator'::character varying, 'renew_codes'::character varying, 'capsule_terms_update'::character varying, 'capsule_publish'::character varying, 'capsule_suspend'::character varying, 'capsule_resume'::character varying, 'capsule_unpublish'::character varying, 'capsule_key_provision'::character varying]::text[])) AND (stage::text <> 'replace'::text OR purpose::text = 'authenticator'::text)) AND\nCASE\n    WHEN purpose::text = 'capsule_key_provision'::text THEN NOT uuid_extract_version(capsule_uuid) IS DISTINCT FROM 4\n    ELSE capsule_uuid IS NULL\nEND", name: "admin_context_kind"
     t.check_constraint "expires_at > created_at AND attempts_count >= 0 AND attempts_count <= 5 AND (consumed_at IS NULL OR consumed_at >= created_at AND consumed_at < expires_at AND revoked_at IS NULL) AND (revoked_at IS NULL OR revoked_at >= created_at) AND (secret_ciphertext IS NULL OR (stage::text = ANY (ARRAY['onboarding'::character varying::text, 'repair'::character varying::text, 'replace'::character varying::text])) AND consumed_at IS NULL AND revoked_at IS NULL) AND (proposed_password_digest IS NULL OR stage::text = 'onboarding'::text AND secret_ciphertext IS NOT NULL) AND (stage::text <> 'onboarding'::text OR (proposed_password_digest IS NULL) = (secret_ciphertext IS NULL))", name: "admin_context_lifecycle"
   end
 
@@ -162,6 +163,46 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
     t.index ["capsule_id", "id"], name: "index_capsule_covers_on_capsule_id_and_id", unique: true
     t.index ["capsule_id"], name: "index_capsule_covers_on_capsule_id"
     t.check_constraint "width >= 1 AND width <= 4096 AND height >= 1 AND height <= 4096", name: "capsule_thumbnail_dimensions"
+  end
+
+  create_table "capsule_key_custody_states", id: :integer, default: 1, force: :cascade do |t|
+    t.text "kek_id", null: false
+    t.binary "kek_check", null: false
+    t.binary "identity_check", null: false
+    t.check_constraint "(kek_id COLLATE \"C\") ~ '\\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\Z'::text", name: "capsule_custody_state_kek_id"
+    t.check_constraint "id = 1 AND octet_length(kek_check) = 32 AND octet_length(identity_check) = 32", name: "capsule_custody_state_singleton"
+  end
+
+  create_table "capsule_key_parameters", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "capsule_id", null: false
+    t.text "environment", null: false
+    t.text "master_id", null: false
+    t.binary "salt", null: false
+    t.integer "crypto_version", null: false
+    t.integer "key_generation", null: false
+    t.datetime "created_at", null: false
+    t.index ["capsule_id", "key_generation"], name: "index_capsule_key_parameters_on_capsule_id_and_key_generation", unique: true
+    t.index ["salt"], name: "index_capsule_key_parameters_on_salt", unique: true
+    t.check_constraint "crypto_version = 1 AND key_generation = 1", name: "capsule_parameters_v1"
+    t.check_constraint "environment = ANY (ARRAY['DEV'::text, 'STAGING'::text, 'PROD'::text])", name: "capsule_parameters_environment"
+    t.check_constraint "octet_length(master_id) >= 1 AND octet_length(master_id) <= 256", name: "capsule_parameters_master_id_length"
+    t.check_constraint "octet_length(salt) = 32", name: "capsule_parameters_salt_length"
+  end
+
+  create_table "capsule_operational_keys", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "capsule_key_parameter_id", null: false
+    t.binary "wrapped_key", null: false
+    t.binary "key_identity", null: false
+    t.text "kek_id", null: false
+    t.text "wrap_algorithm", null: false
+    t.integer "wrap_format_version", null: false
+    t.datetime "created_at", null: false
+    t.index ["capsule_key_parameter_id"], name: "index_capsule_operational_keys_on_capsule_key_parameter_id", unique: true
+    t.index ["key_identity"], name: "index_capsule_operational_keys_on_key_identity", unique: true
+    t.check_constraint "(kek_id COLLATE \"C\") ~ '\\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\Z'::text", name: "capsule_operational_kek_id"
+    t.check_constraint "octet_length(key_identity) = 32", name: "capsule_operational_identity_length"
+    t.check_constraint "octet_length(wrapped_key) >= 112 AND octet_length(wrapped_key) <= 360 AND (octet_length(wrapped_key) % 8) = 0", name: "capsule_operational_wrapped_length"
+    t.check_constraint "wrap_format_version = 1 AND wrap_algorithm = 'AES-256-KWP'::text", name: "capsule_operational_wrap_v1"
   end
 
   create_table "capsule_publications", primary_key: "capsule_id", id: :uuid, default: nil, force: :cascade do |t|
@@ -288,6 +329,56 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
     t.check_constraint "NOT uuid_extract_version(id) IS DISTINCT FROM 4 AND code_digest IS NOT NULL AND (code_digest::text COLLATE \"C\") ~ '^[0-9a-f]{64}$'::text", name: "customer_mfa_code_format"
   end
 
+  create_table "deposit_video_approvals", id: :uuid, default: nil, force: :cascade do |t|
+    t.uuid "deposit_video_id", null: false
+    t.uuid "deposit_video_processing_id"
+    t.uuid "content_version_id", null: false
+    t.string "source", limit: 9, null: false
+    t.string "video_profile", limit: 64, null: false
+    t.string "content_sha256", limit: 64, null: false
+    t.bigint "byte_size", null: false
+    t.datetime "approved_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["deposit_video_id"], name: "index_deposit_video_approvals_on_deposit_video_id", unique: true
+    t.check_constraint "NOT uuid_extract_version(id) IS DISTINCT FROM 4 AND content_sha256::text ~ '^[0-9a-f]{64}$'::text AND byte_size >= 1 AND byte_size <= 40000000 AND video_profile::text = 'video-profile-v1-dev'::text AND\nCASE source\n    WHEN 'original'::text THEN deposit_video_processing_id IS NULL AND content_version_id = deposit_video_id\n    WHEN 'processed'::text THEN deposit_video_processing_id IS NOT NULL\n    ELSE false\nEND", name: "video_approval_identity"
+  end
+
+  create_table "deposit_video_processings", id: :uuid, default: nil, force: :cascade do |t|
+    t.uuid "deposit_video_id", null: false
+    t.string "video_profile", limit: 64, null: false
+    t.string "operation", limit: 16, null: false
+    t.string "status", limit: 32, null: false
+    t.string "output_storage_key", limit: 180
+    t.bigint "output_byte_size"
+    t.string "output_content_type", limit: 32
+    t.bigint "output_duration_ms"
+    t.integer "output_width"
+    t.integer "output_height"
+    t.string "output_video_codec", limit: 64
+    t.string "output_audio_codec", limit: 64
+    t.decimal "output_frame_rate", precision: 12, scale: 6
+    t.string "processing_error_code", limit: 64
+    t.string "processing_job_id", limit: 36, null: false
+    t.integer "attempt_count", default: 0, null: false
+    t.datetime "requested_at", null: false
+    t.datetime "started_at"
+    t.datetime "completed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "output_sha256", limit: 64
+    t.uuid "output_version_id"
+    t.index ["deposit_video_id", "id", "output_version_id"], name: "index_video_processing_identity", unique: true
+    t.index ["deposit_video_id"], name: "index_deposit_video_processings_on_deposit_video_id", unique: true
+    t.index ["output_storage_key"], name: "index_deposit_video_processings_on_output_storage_key", unique: true, where: "(output_storage_key IS NOT NULL)"
+    t.index ["status"], name: "index_deposit_video_processings_on_status", where: "((status)::text = ANY (ARRAY[('queued'::character varying)::text, ('processing'::character varying)::text]))"
+    t.check_constraint "NOT uuid_extract_version(id) IS DISTINCT FROM 4", name: "video_processing_uuid_v4"
+    t.check_constraint "\nCASE\n    WHEN num_nonnulls(output_sha256, output_version_id) = 0 THEN true\n    ELSE COALESCE(status::text = 'processed'::text AND output_sha256::text ~ '^[0-9a-f]{64}$'::text AND uuid_extract_version(output_version_id) = 4 AND \"right\"(output_storage_key::text, 36) = output_version_id::text, false)\nEND", name: "video_processing_identity"
+    t.check_constraint "\nCASE\n    WHEN status::text = 'processed'::text THEN COALESCE(output_storage_key::text ~ (('^temporary/processed-videos/[0-9a-f-]{36}/'::text || id::text) || '/[0-9a-f-]{36}$'::text) AND output_byte_size >= 1 AND output_byte_size <= 40000000 AND output_content_type::text = 'video/mp4'::text AND output_duration_ms >= 1 AND output_duration_ms <= 60000 AND output_width >= 1 AND output_width <= 1920 AND output_height >= 1 AND output_height <= 1920 AND LEAST(output_width, output_height) <= 1080 AND output_video_codec::text = 'h264'::text AND (output_audio_codec IS NULL OR output_audio_codec::text = 'aac'::text) AND output_frame_rate > 0::numeric AND output_frame_rate <= 30::numeric, false)\n    ELSE num_nonnulls(output_storage_key, output_byte_size, output_content_type, output_duration_ms, output_width, output_height, output_video_codec, output_audio_codec, output_frame_rate) = 0\nEND", name: "video_processing_output"
+    t.check_constraint "attempt_count >= 0 AND\nCASE status\n    WHEN 'queued'::text THEN num_nonnulls(started_at, completed_at, processing_error_code) = 0\n    WHEN 'processing'::text THEN attempt_count > 0 AND started_at >= requested_at AND started_at IS NOT NULL AND num_nonnulls(completed_at, processing_error_code) = 0\n    WHEN 'processed'::text THEN attempt_count > 0 AND started_at >= requested_at AND completed_at >= started_at AND num_nonnulls(started_at, completed_at) = 2 AND processing_error_code IS NULL\n    WHEN 'processing_failed'::text THEN processing_error_code IS NOT NULL AND completed_at IS NOT NULL\n    WHEN 'cancelled'::text THEN completed_at IS NOT NULL AND processing_error_code IS NULL\n    ELSE false\nEND", name: "video_processing_state"
+    t.check_constraint "operation::text = ANY (ARRAY['remux'::character varying::text, 'transcode'::character varying::text])", name: "video_processing_operation"
+  end
+
   create_table "deposit_videos", id: :uuid, default: nil, force: :cascade do |t|
     t.uuid "deposit_id", null: false
     t.string "storage_key", null: false
@@ -310,12 +401,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
     t.datetime "validation_started_at"
     t.datetime "validation_requested_at"
     t.uuid "validation_job_id"
+    t.string "video_profile", limit: 64
+    t.string "compatibility_status", limit: 32
+    t.string "compatibility_error_code", limit: 64
+    t.string "content_sha256", limit: 64
+    t.string "original_storage_status", limit: 16, default: "available", null: false
+    t.datetime "original_discarded_at"
     t.index ["deposit_id"], name: "index_deposit_videos_on_deposit_id", unique: true
     t.index ["storage_key"], name: "index_deposit_videos_on_storage_key", unique: true
     t.check_constraint "NOT uuid_extract_version(id) IS DISTINCT FROM 4", name: "deposit_video_uuid_v4"
-    t.check_constraint "\nCASE status\n    WHEN 'uploaded'::text THEN validation_started_at IS NULL AND (validation_error_code IS NULL OR validation_error_code::text = 'validation_enqueue_failed'::text AND validation_job_id IS NULL)\n    WHEN 'validating'::text THEN validation_started_at IS NOT NULL AND validation_job_id IS NOT NULL AND validation_error_code IS NULL\n    WHEN 'validated'::text THEN validation_started_at IS NOT NULL AND validation_job_id IS NULL AND validation_error_code IS NULL\n    WHEN 'rejected'::text THEN validation_started_at IS NOT NULL AND validation_job_id IS NULL AND COALESCE(validation_error_code::text = ANY (ARRAY['invalid_container'::character varying, 'invalid_media'::character varying, 'duration_unavailable'::character varying, 'duration_exceeded'::character varying, 'invalid_duration'::character varying, 'video_stream_missing'::character varying, 'invalid_video_dimensions'::character varying, 'video_codec_unavailable'::character varying]::text[]), false)\n    WHEN 'validation_failed'::text THEN COALESCE(validation_error_code::text = ANY (ARRAY['storage_unavailable'::character varying, 'storage_object_missing'::character varying, 'storage_size_mismatch'::character varying, 'probe_unavailable'::character varying, 'probe_timeout'::character varying, 'probe_resource_limit'::character varying, 'probe_output_invalid'::character varying, 'validation_interrupted'::character varying, 'validation_enqueue_failed'::character varying, 'validation_internal_error'::character varying]::text[]), false)\n    ELSE false\nEND", name: "deposit_video_status"
+    t.check_constraint "\nCASE original_storage_status\n    WHEN 'available'::text THEN original_discarded_at IS NULL\n    WHEN 'discard_pending'::text THEN status::text = 'validated'::text AND (compatibility_status::text = ANY (ARRAY['remux_required'::character varying::text, 'transcoding_required'::character varying::text])) AND compatibility_status IS NOT NULL AND validation_job_id IS NULL AND original_discarded_at IS NULL\n    WHEN 'discarded'::text THEN status::text = 'validated'::text AND (compatibility_status::text = ANY (ARRAY['remux_required'::character varying::text, 'transcoding_required'::character varying::text])) AND compatibility_status IS NOT NULL AND validation_job_id IS NULL AND original_discarded_at IS NOT NULL\n    ELSE false\nEND", name: "video_original_storage"
+    t.check_constraint "\nCASE status\n    WHEN 'uploaded'::text THEN validation_started_at IS NULL AND (validation_error_code IS NULL OR validation_error_code::text = 'validation_enqueue_failed'::text AND validation_job_id IS NULL)\n    WHEN 'validating'::text THEN validation_started_at IS NOT NULL AND validation_job_id IS NOT NULL AND validation_error_code IS NULL\n    WHEN 'validated'::text THEN validation_started_at IS NOT NULL AND (validation_job_id IS NULL OR video_profile IS NULL OR NOT compatibility_status::text IS DISTINCT FROM 'compatible'::text AND content_sha256 IS NULL) AND validation_error_code IS NULL\n    WHEN 'rejected'::text THEN validation_started_at IS NOT NULL AND validation_job_id IS NULL AND COALESCE(validation_error_code::text = ANY (ARRAY['invalid_container'::character varying::text, 'invalid_media'::character varying::text, 'duration_unavailable'::character varying::text, 'duration_exceeded'::character varying::text, 'invalid_duration'::character varying::text, 'video_stream_missing'::character varying::text, 'invalid_video_dimensions'::character varying::text, 'video_codec_unavailable'::character varying::text]), false)\n    WHEN 'validation_failed'::text THEN COALESCE(validation_error_code::text = ANY (ARRAY['storage_unavailable'::character varying::text, 'storage_object_missing'::character varying::text, 'storage_size_mismatch'::character varying::text, 'probe_unavailable'::character varying::text, 'probe_timeout'::character varying::text, 'probe_resource_limit'::character varying::text, 'probe_output_invalid'::character varying::text, 'validation_interrupted'::character varying::text, 'validation_enqueue_failed'::character varying::text, 'validation_internal_error'::character varying::text]), false)\n    ELSE false\nEND", name: "deposit_video_status"
     t.check_constraint "\nCASE\n    WHEN status::text = 'validated'::text THEN COALESCE(duration_ms >= 1 AND duration_ms <= 60000 AND width > 0 AND height > 0 AND video_codec::text ~ '^[a-z0-9_]{1,64}$'::text AND (audio_codec IS NULL OR audio_codec::text ~ '^[a-z0-9_]{1,64}$'::text) AND (frame_rate IS NULL OR frame_rate >= 0.000001 AND frame_rate <= 999999.999999) AND container_format::text =\n    CASE content_type\n        WHEN 'video/mp4'::text THEN 'mp4'::text\n        WHEN 'video/quicktime'::text THEN 'mov'::text\n        WHEN 'video/webm'::text THEN 'webm'::text\n        ELSE NULL::text\n    END AND validated_at >= validation_started_at AND validated_at < expires_at, false)\n    ELSE num_nonnulls(duration_ms, width, height, video_codec, audio_codec, frame_rate, container_format, validated_at) = 0\nEND", name: "deposit_video_validation_metadata"
+    t.check_constraint "\nCASE\n    WHEN video_profile IS NULL THEN num_nonnulls(compatibility_status, compatibility_error_code) = 0\n    ELSE status::text = 'validated'::text AND COALESCE((compatibility_status::text = ANY (ARRAY['compatible'::character varying::text, 'remux_required'::character varying::text, 'transcoding_required'::character varying::text])) AND compatibility_error_code IS NULL OR compatibility_status::text = 'unsupported'::text AND (compatibility_error_code::text = ANY (ARRAY['unsupported_input_codec'::character varying::text, 'unsupported_video_characteristics'::character varying::text])), false)\nEND", name: "deposit_video_compatibility"
     t.check_constraint "byte_size >= 1 AND byte_size <= 67108864", name: "deposit_video_byte_size"
+    t.check_constraint "content_sha256 IS NULL OR content_sha256::text ~ '^[0-9a-f]{64}$'::text AND status::text = 'validated'::text AND NOT compatibility_status::text IS DISTINCT FROM 'compatible'::text", name: "video_original_sha256"
     t.check_constraint "content_type::text = ANY (ARRAY['video/mp4'::character varying::text, 'video/quicktime'::character varying::text, 'video/webm'::character varying::text])", name: "deposit_video_content_type"
     t.check_constraint "expires_at = (uploaded_at + 'PT24H'::interval)", name: "deposit_video_expiry"
     t.check_constraint "storage_key::text = ((('temporary/videos/'::text || deposit_id::text) || '/'::text) || id::text)", name: "deposit_video_storage_key"
@@ -625,6 +725,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
   add_foreign_key "admin_sessions", "admin_mfa_credentials", column: ["admin_user_id", "credential_id"], primary_key: ["admin_user_id", "id"], name: "fk_admin_session_credential", on_delete: :restrict
   add_foreign_key "admin_sessions", "admin_users", on_delete: :restrict
   add_foreign_key "capsule_covers", "capsules", on_delete: :restrict
+  add_foreign_key "capsule_key_parameters", "capsules", on_update: :restrict, on_delete: :restrict
+  add_foreign_key "capsule_operational_keys", "capsule_key_parameters", on_update: :restrict, on_delete: :restrict
   add_foreign_key "capsule_publications", "capsules", column: ["capsule_id", "currency"], primary_key: ["id", "currency"], name: "fk_capsule_publication_currency", on_delete: :restrict
   add_foreign_key "capsules", "admin_users", column: "created_by_admin_id", on_delete: :restrict
   add_foreign_key "capsules", "capsule_covers", column: ["id", "cover_id"], primary_key: ["capsule_id", "id"], name: "fk_capsule_current_cover", on_delete: :restrict
@@ -637,6 +739,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
   add_foreign_key "customer_mfa_credentials", "users", on_delete: :restrict
   add_foreign_key "customer_mfa_notifications", "user_emails", column: ["user_id", "user_email_id"], primary_key: ["user_id", "id"], name: "fk_customer_mfa_notice_owner", on_delete: :cascade
   add_foreign_key "customer_mfa_recovery_codes", "customer_mfa_credentials", column: ["user_id", "credential_id"], primary_key: ["user_id", "id"], name: "fk_customer_mfa_code_owner", on_delete: :restrict
+  add_foreign_key "deposit_video_approvals", "deposit_video_processings", column: ["deposit_video_id", "deposit_video_processing_id", "content_version_id"], primary_key: ["deposit_video_id", "id", "output_version_id"], name: "fk_video_approval_processing", on_delete: :restrict
+  add_foreign_key "deposit_video_approvals", "deposit_videos", on_delete: :restrict
+  add_foreign_key "deposit_video_processings", "deposit_videos", on_delete: :restrict
   add_foreign_key "deposit_videos", "deposits", on_delete: :restrict
   add_foreign_key "deposits", "capsules", on_delete: :restrict
   add_foreign_key "deposits", "users", on_delete: :restrict
@@ -699,5 +804,39 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_12_100000) do
     $function$;
     REVOKE ALL ON FUNCTION public.capsule_has_deposit_commitments(uuid) FROM PUBLIC;
   SQL
+
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.capsule_has_crypto_history(uuid)
+     RETURNS boolean
+     LANGUAGE sql
+     STABLE SECURITY DEFINER
+     SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $function$
+      SELECT EXISTS (
+        SELECT 1 FROM public.admin_audit_events
+        WHERE resource_kind = 'capsule' AND resource_id = $1 AND outcome = 'success'
+          AND action IN ('capsule_parameters_created', 'capsule_parameters_backfilled', 'capsule_parameters_exported')
+      )
+    $function$;
+    REVOKE ALL ON FUNCTION public.capsule_has_crypto_history(uuid) FROM PUBLIC;
+  SQL
+
+  execute <<~'SQL'
+    CREATE OR REPLACE FUNCTION public.reject_capsule_identity_change()
+     RETURNS trigger
+     LANGUAGE plpgsql
+     SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $function$
+    BEGIN
+      RAISE EXCEPTION 'Capsule cryptographic identity is immutable' USING ERRCODE = '23000';
+    END;
+    $function$;
+    REVOKE ALL ON FUNCTION public.reject_capsule_identity_change() FROM PUBLIC;
+  SQL
+
+  execute "CREATE TRIGGER protect_capsule_custody_state BEFORE DELETE OR UPDATE OR TRUNCATE ON public.capsule_key_custody_states FOR EACH STATEMENT EXECUTE FUNCTION reject_capsule_identity_change()"
+  execute "CREATE TRIGGER protect_capsule_operational_keys BEFORE DELETE OR UPDATE OR TRUNCATE ON public.capsule_operational_keys FOR EACH STATEMENT EXECUTE FUNCTION reject_capsule_identity_change()"
+  execute "CREATE TRIGGER protect_capsule_parameters BEFORE DELETE OR UPDATE OR TRUNCATE ON public.capsule_key_parameters FOR EACH STATEMENT EXECUTE FUNCTION reject_capsule_identity_change()"
+  execute "CREATE TRIGGER protect_capsule_uuid AFTER UPDATE ON public.capsules FOR EACH ROW WHEN ((old.id IS DISTINCT FROM new.id)) EXECUTE FUNCTION reject_capsule_identity_change()"
 
 end

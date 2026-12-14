@@ -19,13 +19,15 @@ RSpec.describe ValidateDepositVideoJob do
   end
 
   def download(file_name = "valid.mp4")
-    allow(storage).to receive(:get_object) do |key:, max_bytes:, directory:, &consume|
+    allow(storage).to receive(:get_object) do |key:, max_bytes:, directory:, digest:, &consume|
       expect(key).to eq(video.storage_key)
       expect(max_bytes).to eq(video.byte_size)
       expect(File.stat(directory).mode & 0o777).to eq(0o700)
       File.open(Rails.root.join("spec/fixtures/deposit_videos", file_name), "rb") do |source|
         Tempfile.create("fixture", directory, binmode: true) do |file|
           IO.copy_stream(source, file)
+          file.rewind
+          digest.update(file.read)
           file.rewind
           @directory = directory
           yield if block_given?
@@ -53,9 +55,39 @@ RSpec.describe ValidateDepositVideoJob do
       expect(storage).to have_received(:get_object).once
       expect(video.reload).to have_attributes(status: "validated", width: 32, height: 24, video_codec: "h264",
         audio_codec: "aac", container_format: "mp4", expires_at: expiry, validation_job_id: nil)
+      expect(video.content_sha256).to eq(Digest::SHA256.file(Rails.root.join("spec/fixtures/deposit_videos/valid.mp4")).hexdigest)
       expect(video.validated_at).to be >= video.validation_started_at
       expect(File).not_to exist(@directory)
       expect(deposit.reload.status).to eq("draft")
+    end
+
+    it "classifica um resultado legado conservando a validação original" do
+      now = Time.current
+      video.update!(status: "validated", validation_started_at: now, validated_at: now, duration_ms: 250,
+        width: 32, height: 24, frame_rate: 29.970030, video_codec: "h264", audio_codec: "aac", container_format: "mp4")
+      timestamp = video.reload.validated_at
+      DepositVideos::ValidationRequest.manual(deposit)
+      queued = SolidQueue::Job.find_by!(active_job_id: video.reload.validation_job_id)
+      download
+      ActiveJob::Base.execute(queued.arguments)
+      expect(video.reload).to have_attributes(status: "validated", video_profile: DepositVideos::Profile::ID,
+        compatibility_status: "compatible", validated_at: timestamp, validation_job_id: nil)
+    end
+
+    it "preenche o SHA-256 de um original já classificado e mantém o prazo e a data de validação" do
+      now = Time.current
+      video.update!(status: "validated", validation_started_at: now, validated_at: now, duration_ms: 250,
+        width: 32, height: 24, frame_rate: 29.970030, video_codec: "h264", audio_codec: "aac", container_format: "mp4",
+        video_profile: DepositVideos::Profile::ID, compatibility_status: "compatible")
+      timestamp, deadline = [ video.reload.validated_at, video.expires_at ]
+      DepositVideos::ValidationRequest.manual(deposit)
+      queued = SolidQueue::Job.find_by!(active_job_id: video.reload.validation_job_id)
+      download
+      ActiveJob::Base.execute(queued.arguments)
+
+      expect(storage).to have_received(:get_object).once
+      expect(video.reload).to have_attributes(content_sha256: Digest::SHA256.file(Rails.root.join("spec/fixtures/deposit_videos/valid.mp4")).hexdigest,
+        validated_at: timestamp, expires_at: deadline, compatibility_status: "compatible", validation_job_id: nil)
     end
 
     it "descarta resultado se o UUID tiver sido substituído durante a análise" do

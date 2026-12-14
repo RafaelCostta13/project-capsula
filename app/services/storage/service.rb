@@ -8,6 +8,7 @@ module Storage
     KEY_SEGMENT = /\A[A-Za-z0-9_-][A-Za-z0-9_.-]*\z/
     SHA256 = /\A[0-9a-f]{64}\z/
     VIDEO_KEY = %r{\Atemporary/videos/[0-9a-f-]{36}/[0-9a-f-]{36}\z}
+    PROCESSED_KEY = %r{\Atemporary/processed-videos/(?:[0-9a-f-]{36}/){2}[0-9a-f-]{36}\z}
     MEDIA_TYPE = %r{\A[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+\z}
 
     def initialize(adapter)
@@ -30,7 +31,7 @@ module Storage
       @adapter.put(key, body, size, content_type)
     end
 
-    def get_object(key:, max_bytes: MAX_BYTES, directory: nil)
+    def get_object(key:, max_bytes: MAX_BYTES, directory: nil, digest: nil)
       validate_key!(key)
       validate_size!(max_bytes)
       raise Errors::InvalidInputError, "Forneça um bloco para consumir a leitura" unless block_given?
@@ -39,12 +40,34 @@ module Storage
         metadata = @adapter.read(key) do
           file.rewind
           file.truncate(0)
-          bounded_reader(max_bytes) { |chunk| file.write(chunk) }
+          digest&.reset
+          bounded_reader(max_bytes) do |chunk|
+            digest&.update(chunk)
+            file.write(chunk)
+          end
         end
         file.rewind
         yield file, metadata
         metadata
       end
+    end
+
+    def stream_object(key:, size:, interval: nil, chunk_bytes: 64.kilobytes)
+      validate_key!(key)
+      validate_size!(size)
+      expected = interval ? interval.size : size
+      offset = 0
+      @adapter.stream(key, size, interval) do |chunk|
+        offset += chunk.bytesize
+        raise Errors::IncompleteReadError unless offset <= expected
+
+        position = 0
+        while position < chunk.bytesize
+          yield chunk.byteslice(position, chunk_bytes)
+          position += chunk_bytes
+        end
+      end
+      raise Errors::IncompleteReadError unless offset == expected
     end
 
     def head_object(key:)
@@ -68,6 +91,13 @@ module Storage
       raise Errors::InvalidInputError, "Chave de vídeo temporário inválida" unless VIDEO_KEY.match?(key)
 
       @adapter.delete_temporary_video(key)
+    end
+
+    def delete_processed_video(key:)
+      validate_key!(key)
+      raise Errors::InvalidInputError, "Chave de resultado inválida" unless PROCESSED_KEY.match?(key)
+
+      @adapter.delete_processed_video(key)
     end
 
     def verify_integrity(key:, expected_sha256:, expected_size: nil, max_bytes: MAX_BYTES)

@@ -20,17 +20,26 @@ class AdministrativeHttp < AuthenticationHttp
   CAPSULE_MEMBER = %r{\A/api/v1/admin/capsules/[^/.]+\z}
   CAPSULE_TRANSITION = %r{\A/api/v1/admin/capsules/[^/.]+/(publish|suspend|resume|unpublish)\z}
   CAPSULE_COVER = %r{\A/api/v1/admin/capsules/[^/.]+/cover\z}
+  CAPSULE_PARAMETERS = %r{\A/api/v1/admin/capsules/[^/.]+/crypto/parameters(/export)?\z}
+  CAPSULE_KEY = %r{\A/api/v1/admin/capsules/(?<uuid>[^/.]+)/crypto/key\z}
+  CAPSULE_NONCE_STATUS = %r{\A/api/v1/admin/capsules/[^/.]+/crypto/nonce-status\z}
+  CAPSULE_KEY_STATUS = %r{\A/api/v1/admin/capsules/[^/.]+/crypto/key/status\z}
+  KEY_PROVISION_ROUTE = [ "POST", %w[content-type x-csrf-token x-admin-authorization] ].freeze
   CAPSULE_WRITE_HEADERS = %w[content-type x-csrf-token].freeze
   HEALTH = %w[/api/v1/health/live /api/v1/health/ready].freeze
 
   def call(env)
     path = env["PATH_INFO"]
     return @app.call(env) if HEALTH.include?(path)
-    return public_dispatch(env, path) unless ApiProfile.admin?
+    return public_dispatch(env, path) unless ApiProfile.private_http?
 
     request_method = env["REQUEST_METHOD"]
     method = request_method == "OPTIONS" ? env["HTTP_ACCESS_CONTROL_REQUEST_METHOD"] : request_method
-    route = ROUTES[path] || capsule_route(path, method)
+    route = if ApiProfile.custody?
+      KEY_PROVISION_ROUTE if Rails.env.local? && CAPSULE_KEY.match?(path)
+    else
+      ROUTES[path] || capsule_route(path, method)
+    end
     return rejection(404) unless route
 
     configuration = Administration::Configuration.authentication
@@ -39,8 +48,8 @@ class AdministrativeHttp < AuthenticationHttp
     return preflight(env, route, cors) if request_method == "OPTIONS"
 
     return rejection(404, cors) unless method == route.first
-    return rejection(403, cors) if cors.empty? && (method != "GET" || origin)
-    return rejection(400, cors) unless prepare_query(env, path, method)
+    return administrative_rejection(403, env, cors) if cors.empty? && (method != "GET" || origin)
+    return administrative_rejection(400, env, cors) unless prepare_query(env, path, method)
 
     env["capsule.auth.configuration"] = configuration
     env["capsule.auth.secure_cookie"] = configuration.secure_cookie?(env)
@@ -50,7 +59,7 @@ class AdministrativeHttp < AuthenticationHttp
       body = JSON.generate(self.class.error(415, message: "Envie bytes JPEG, PNG ou WebP."))
       return [ 415, no_store({ "content-type" => "application/json" }, cors), [ body ] ]
     end
-    return rejection(error, cors) if error
+    return administrative_rejection(error, env, cors) if error
 
     env["rack.input"] = StringIO.new
     env["CONTENT_LENGTH"] = "0"
@@ -58,18 +67,28 @@ class AdministrativeHttp < AuthenticationHttp
     status, headers, body = @app.call(env)
     [ status, no_store(headers, cors).merge("x-admin-correlation-id" => env["capsule.admin.correlation"]), body ]
   rescue Authentication::Configuration::Invalid, Administration::CoverImage::Unavailable
-    rejection(503, cors || {})
+    administrative_rejection(503, env, cors || {})
+  ensure
+    if ApiProfile.custody?
+      input = env.delete("capsule.admin.input")&.first
+      input["capsule_key"].clear if input && input["capsule_key"].is_a?(String)
+    end
   end
 
   private
 
   def capsule_route(path, method)
-    if CAPSULE_COVER.match?(path)
+    if Rails.env.local? && (CAPSULE_KEY_STATUS.match?(path) || CAPSULE_NONCE_STATUS.match?(path))
+      [ "GET", [] ]
+    elsif CAPSULE_COVER.match?(path)
       return [ "GET", [] ] if method == "GET"
       return [ "PUT", [ *CAPSULE_WRITE_HEADERS, "x-capsule-version" ] ] if method == "PUT"
       [ "DELETE", CAPSULE_WRITE_HEADERS ] if method == "DELETE"
     elsif CAPSULE_TRANSITION.match?(path)
       [ "POST", CAPSULE_WRITE_HEADERS ] if method == "POST"
+    elsif (parameters_path = CAPSULE_PARAMETERS.match(path))
+      return [ "GET", [] ] if method == "GET"
+      [ "POST", CAPSULE_WRITE_HEADERS ] if method == "POST" && !parameters_path[1] && Rails.env.local?
     elsif path == CAPSULES || CAPSULE_MEMBER.match?(path)
       return [ "GET", [] ] if method == "GET"
       [ method, CAPSULE_WRITE_HEADERS ] if method == (path == CAPSULES ? "POST" : "PATCH")
@@ -101,7 +120,9 @@ class AdministrativeHttp < AuthenticationHttp
   end
 
   def prepare_admin(env, route, method, path)
-    if method == "PUT"
+    if route.equal?(KEY_PROVISION_ROUTE)
+      prepare_key_payload(env)
+    elsif method == "PUT"
       prepare_cover(env)
     elsif %w[POST PATCH].include?(method) || (method == "DELETE" && CAPSULE_COVER.match?(path))
       prepare_payload(env, route, registration: false, recovery: false, mfa: false, admin: true)
@@ -113,6 +134,38 @@ class AdministrativeHttp < AuthenticationHttp
     end
   rescue IPAddr::InvalidAddressError
     503
+  end
+
+  def administrative_rejection(status, env, cors)
+    response = rejection(status, cors)
+    if ApiProfile.custody? && env["REQUEST_METHOD"] == "POST" && (route = CAPSULE_KEY.match(env["PATH_INFO"]))
+      correlation = env["capsule.admin.correlation"] || SecureRandom.uuid
+      uuid = route[:uuid]
+      uuid = nil unless CapsuleCryptography::KeyCustody::UUID.match?(uuid)
+      Rails.logger.info(JSON.generate(action: "capsule_key_request_rejected", capsule_uuid: uuid, status:,
+        correlation_id: correlation, occurred_at: Time.current.iso8601))
+      response[1]["x-admin-correlation-id"] = correlation
+    end
+    response
+  end
+
+  def prepare_key_payload(env)
+    return 415 unless Rack::Request.new(env).media_type == "application/json"
+    return 413 if env.fetch("CONTENT_LENGTH", "").to_i > MAX_BODY
+
+    raw = env["rack.input"]&.read(MAX_BODY + 1).to_s
+    return 413 if raw.bytesize > MAX_BODY
+    return 400 unless raw.force_encoding(Encoding::UTF_8).valid_encoding? && !raw.start_with?("\uFEFF")
+
+    payload = JSON.parse(raw, allow_duplicate_key: false, max_nesting: 8)
+    return 400 unless payload.is_a?(Hash)
+
+    env["capsule.admin.input"] = [ payload, IPAddr.new(env.fetch("REMOTE_ADDR", "")).native.to_s ]
+    nil
+  rescue JSON::ParserError
+    400
+  ensure
+    raw&.clear
   end
 
   def prepare_cover(env)

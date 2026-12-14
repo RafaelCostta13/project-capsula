@@ -1,6 +1,8 @@
 # Capsule API
 
-Backend Rails API Only do Projeto Cápsula. A versão 0.16.0 valida vídeos temporários de forma assíncrona em DEV e TEST. O titular pode consultar o resultado e solicitar nova análise após falha técnica. O catálogo mantém a disponibilidade comercial desabilitada. [Contrato HTTP](docs/api/openapi.yaml) · [RF016](docs/rf/RF016.md)
+Backend Rails API Only do Projeto Cápsula. A versão 0.22.0 integra a criptografia autenticada de vídeos aprovados e mensagens sintéticas em DEV e TEST. [Execução criptográfica](docs/operations/CRYPTO_WORKER_DEV.md) · [RF022](docs/rf/RF022.md)
+
+O titular pode reproduzir, aprovar e revogar a aprovação de vídeos temporários em DEV e TEST. A aprovação é vinculada ao SHA-256 da versão final. A API entrega MP4 privado com suporte a HTTP Range. [Contrato público](docs/api/openapi.yaml) · [RF018](docs/rf/RF018.md)
 
 ## Infraestrutura base
 

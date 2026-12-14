@@ -1,0 +1,54 @@
+services:
+  worker-crypto:
+    image: capsule-api:0.1.0-dev
+    profiles: [crypto]
+    init: true
+    # An explicit one-shot runner command is required for synthetic exercises.
+    command: ["bin/rails", "runner", "abort 'Informe o roteiro sintético RF022'"]
+    stop_grace_period: 35s
+    ulimits:
+      core: 0
+    environment:
+      RAILS_ENV: "${RAILS_ENV:-development}"
+      RAILS_LOG_LEVEL: info
+      API_PROFILE: worker-crypto
+      RF022_SYNTHETIC_EXECUTION: "true"
+      DB_HOST: db
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_USER: capsule_crypto
+      DB_PASSWORD: "${CRYPTO_DB_PASSWORD:-}"
+      CAPSULE_CRYPTO_ENVIRONMENT: DEV
+      CAPSULE_KEK_ID: "${CAPSULE_KEK_ID:-}"
+      CAPSULE_KEK_FILE: /run/secrets/capsule-kek
+      CAPSULE_KEY_IDENTITY_SECRET_FILE: /run/secrets/capsule-key-identity
+      NONCE_DB_HOST: nonce-db
+      NONCE_DB_PORT: "5432"
+      NONCE_DB_NAME: "${NONCE_DB_NAME:-capsule_nonces_development}"
+      NONCE_AUTHORITY_ENVIRONMENT: "${NONCE_AUTHORITY_ENVIRONMENT:-DEV}"
+      NONCE_AUTHORITY_ID: "${NONCE_AUTHORITY_ID:-}"
+      NONCE_AUTHORITY_EPOCH: "${NONCE_AUTHORITY_EPOCH:-}"
+      NONCE_POLICY_VERSION: "${NONCE_POLICY_VERSION:-1}"
+      NONCE_DB_PASSWORD: "${NONCE_RESERVE_PASSWORD:-}"
+      STORAGE_VIDEO_ENCRYPTION_ENDPOINT: http://storage-primary:8333
+      STORAGE_VIDEO_ENCRYPTION_REGION: "${STORAGE_PRIMARY_REGION:-us-east-1}"
+      STORAGE_VIDEO_ENCRYPTION_ACCESS_KEY_ID: "${STORAGE_VIDEO_ENCRYPTION_ACCESS_KEY_ID:-}"
+      STORAGE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY: "${STORAGE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY:-}"
+    networks: [admin-database, nonce-database, storage]
+    volumes:
+      - type: bind
+        source: "${CAPSULE_KEK_FILE:-/etc/capsule/dev/capsule-kek}"
+        target: /run/secrets/capsule-kek
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CAPSULE_KEY_IDENTITY_SECRET_FILE:-/etc/capsule/dev/capsule-key-identity}"
+        target: /run/secrets/capsule-key-identity
+        read_only: true
+        bind:
+          create_host_path: false
+
+  storage-primary:
+    environment:
+      CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID: "${STORAGE_VIDEO_ENCRYPTION_ACCESS_KEY_ID:-}"
+      CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY: "${STORAGE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY:-}"

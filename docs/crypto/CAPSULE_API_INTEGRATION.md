@@ -1,4 +1,4 @@
-# Referências para a futura Capsule API
+# Integração criptográfica da Capsule API
 
 O perfil v1 é a referência de desenvolvimento verificada entre Python e Ruby.
 O contrato existente rege a codificação e as validações. A entrada em produção
@@ -7,9 +7,28 @@ depende das decisões operacionais do Projeto Cápsula.
 
 ## Parâmetros e associação histórica
 
+O RF019 implementa a criação e preservação dos parâmetros públicos em DEV e TEST.
+Configure `CAPSULE_CRYPTO_ENVIRONMENT=DEV` e `CAPSULE_CRYPTO_MASTER_ID` com um
+rótulo sintético explícito no processo administrativo. Use um rótulo sintético
+próprio no TEST. A mudança de configuração vale para novas associações.
+
+Com uma sessão administrativa com MFA e `capsules.crypto_parameters.read`, consulte
+`GET /api/v1/admin/capsules/{id}/crypto/parameters` ou baixe
+`GET /api/v1/admin/capsules/{id}/crypto/parameters/export`. Importe o arquivo
+`capsule-<uuid>-g1.json` diretamente no Capsule Key Manager offline e selecione a
+MASTER sintética correspondente no utilitário. A derivação ocorre no Key Manager.
+
+Para uma cápsula legada de DEV ou TEST, confirme o UUID original e a ausência de
+uma associação criptográfica mantida fora da API. Use `POST` no caminho de
+consulta com corpo `{}`, sessão com MFA e `capsules.create`, cabeçalhos `Origin`
+e `X-CSRF-Token`. O cadastro disputa a mesma linha PostgreSQL que a edição e as
+operações de depósito. A resposta repetida devolve os parâmetros já persistidos.
+O PostgreSQL verifica compromissos comerciais e histórico de parâmetros na
+auditoria. [Contrato administrativo](../api/admin.openapi.yaml)
+
 1. Ao criar uma cápsula, a API atribui um UUID v4 canônico e gera 32 bytes de
    salt independentes por CSPRNG. Associa ambiente, Master ID, versão
-   criptográfica e geração ao registro da chave. O Master ID referencia a
+   criptográfica e geração à identidade histórica da cápsula. O Master ID referencia a
    MASTER correspondente no ambiente offline.
 2. Preserve a associação original entre ambiente, UUID e geração, incluindo
    Master ID, salt e versão criptográfica. A combinação histórica deve
@@ -28,8 +47,9 @@ depende das decisões operacionais do Projeto Cápsula.
    hexadecimais minúsculos, preservando zeros iniciais, para 32 bytes.
    Valide a associação da Capsule Key com ambiente, cápsula e geração.
    A MASTER permanece offline e jamais deve ser cadastrada na API. O JSON
-   RF008 também exclui a Capsule Key. Transporte, cadastro e política de
-   cofre dependem de PD-08. [Preparação offline](../operations/CAPSULE_KEY_PROVISIONING.md)
+   RF008 também exclui a Capsule Key. O RF020 implementa o fluxo privado
+   de cadastro em DEV/TEST com AES-256-KWP. A confirmação inicial da origem
+   depende de decisão própria, antes de uso operacional. [Preparação offline](../operations/CAPSULE_KEY_PROVISIONING.md)
 
 ## Envelope e autenticação
 
@@ -40,7 +60,7 @@ independente com a identidade esperada do objeto, versões, geração e
 digest. Libere conteúdo somente após validar identidade, formato, digest
 e tag e conferir a autorização. [Envelope e construção do AAD](ENCRYPTION_FORMAT.md) · [Validação](CRYPTO_VALIDATION.md)
 
-A futura plataforma responde pela unicidade do nonce por chave em todas
+A plataforma responde pela unicidade do nonce por chave em todas
 as operações, incluindo vídeos, mensagens, concorrência, novas tentativas
 e restaurações. A estratégia, os limites por chave e as condições para
 retomar escritas após restauração dependem de PD-09 e precisam estar
@@ -68,3 +88,29 @@ permanece em PD-21. [Gestão de nonces](NONCE_MANAGEMENT.md) · [Pendências](..
   aplicação dos limites escolhidos antes de permitir novas escritas.
 
 [Vetores oficiais e casos cruzados](PYTHON_RUBY_INTEROPERABILITY.md) · [Vetores RF002](TEST_VECTORS.md) · [Backup físico RF007](MASTER_BACKUP_FORMAT.md)
+
+## Produção sintética de envelopes
+
+O RF022 executa manualmente em DEV e TEST pelo perfil `worker-crypto`.
+A fronteira recupera a chave em memória pelo RF020 e reserva nonce e
+orçamento no RF021, com commit confirmado imediatamente antes da cifra.
+Uma Capsule Key atende a cápsula e cada execução AES-GCM consome outro
+nonce. A falha descarta o artefato e conserva os débitos confirmados.
+
+`EnvelopeEncryption` recebe os UUIDs da cápsula, depósito, titular e revisão.
+Para vídeo, a revisão determina a origem RF018, o tamanho e o SHA-256
+esperados. O serviço confere titularidade, estado e aprovação antes de
+ler o objeto, valida os bytes em um arquivo privado anônimo e revalida
+a revisão antes da reserva e antes da entrega. Para mensagem, o chamador
+sintético fornece os bytes, o tamanho e um UUID novo por revisão. Texto
+validado como UTF-8 conserva seus bytes. O título público permanece um
+campo próprio do depósito.
+
+O consumidor recebe, dentro de um bloco, a identidade com versões e finalidade,
+o tamanho `N + 83`, o SHA-256 binário e hexadecimal e um iterador repetível
+dos bytes do envelope. Após o bloco, o descritor é fechado. A camada futura
+do RF023 deverá gravar e reconciliar os mesmos bytes de uma tentativa completa,
+mantendo tamanho e SHA-256 em metadados separados. A publicação precisa
+validar novamente a revisão com vínculo transacional ao depósito e proteger
+contra sobrescrita de outra tentativa. A futura selagem deve conferir também
+a versão da mensagem, as condições de pagamento e de preservação. [Operação DEV](../operations/CRYPTO_WORKER_DEV.md)

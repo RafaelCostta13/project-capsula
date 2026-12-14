@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.22.0] — 2026-12-14
+
+- Perfil interno `worker-crypto` para ensaios sintéticos com a custódia RF020 e a reserva durável de nonces RF021.
+- AES-256-GCM incremental com verificação da revisão aprovada, envelope v1, SHA-256 e verificação interna sem entrega de plaintext.
+- Disponibilidade comercial desabilitada. Contratos OpenAPI público 1.11.0 e administrativo 1.14.0.
+
+## [0.21.0] — 2026-12-14
+
+- Autoridade PostgreSQL independente para reservas sequenciais de 96 bits e débito do orçamento por chave efetiva em DEV e TEST.
+- Consulta administrativa de capacidade e estado de escrita no OpenAPI administrativo 1.14.0.
+- Procedimentos explícitos de inicialização, suspensão e retomada com verificação dos totais históricos.
+
+## [0.20.0] — 2026-12-14
+
+- Provisionamento manual de Capsule Keys em DEV e TEST no perfil privado de custódia, com AES-256-KWP, identidade HMAC única e controle de continuidade da KEK e do segredo de identidade.
+- OpenAPI administrativo 1.13.0 com prova vinculada à cápsula, cadastro idempotente e consulta de estado `provisioned_unconfirmed`.
+- Grants de custódia segregados, trilha de auditoria e procedimento explícito de geração, instalação e recuperação dos segredos.
+
+## [0.19.0] — 2026-12-14
+
+- RF019 persiste e protege os parâmetros criptográficos históricos no PostgreSQL. A criação administrativa grava cápsula, parâmetros e auditoria em uma transação.
+- O contrato administrativo 1.12.0 documenta consulta, exportação RF008 e cadastro explícito de cápsulas legadas em DEV e TEST.
+
+## [0.18.0] — 2026-12-13
+
+- Pré-visualização privada em DEV e TEST com GET, HEAD, Range e If-Range, usando a sessão do titular.
+- Identidade imutável por versão de conteúdo com SHA-256. Aprovação explícita, idempotente, revogável e invalidada pela substituição do vídeo.
+- Descarte recuperável do original excedente após aprovação do resultado processado. OpenAPI 1.11.0.
+
+## [0.17.0] — 2026-12-13
+
+- Classificação técnica pelo perfil versionado `video-profile-v1-dev` em DEV e TEST, com preservação do MP4 compatível.
+- Solicitação, consulta e cancelamento de remux ou transcodificação pelo titular. A fila dedicada usa FFmpeg isolado e valida o resultado com FFprobe antes da confirmação no SeaweedFS.
+- Uma referência de processamento por original vigente, com retenção compartilhada e compensação de resultados obsoletos.
+- OpenAPI 1.10.0.
+
 ## [0.16.0] — 2026-12-12
 
 - Validação técnica assíncrona de MP4, QuickTime e WebM em DEV e TEST com FFprobe 7.1.4, armazenamento temporário primário e fila Solid Queue dedicada.

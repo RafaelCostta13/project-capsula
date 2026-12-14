@@ -1,5 +1,8 @@
 services:
   api-internal:
+    environment:
+      CAPSULE_CRYPTO_ENVIRONMENT: "${CAPSULE_CRYPTO_ENVIRONMENT:-}"
+      CAPSULE_CRYPTO_MASTER_ID: "${CAPSULE_CRYPTO_MASTER_ID:-}"
     ports:
       - "127.0.0.1:${ADMIN_HTTP_PORT:-3001}:${PORT:-3000}"
 

@@ -33,15 +33,21 @@ module DepositVideos
       commit_attempted = false
       video = Deposit.transaction do |transaction|
         check_eligibility!
-        previous = current_video
+        previous = current_video(lock: true)
         raise Conflict unless previous&.id == previous_id
 
+        processing = previous&.processing
+        DepositVideoApproval.where(deposit_video_id: previous.id).delete_all if previous
+        processing&.destroy!
         previous&.destroy!
         created = DepositVideo.create!(id:, deposit: @deposit, storage_key: key, byte_size: size,
           content_type:, status: "uploaded", uploaded_at:, expires_at: uploaded_at + DepositVideo::TEMPORARY_LIFETIME)
         transaction.after_commit { ValidationRequest.after_upload(id) }
         if previous
-          transaction.after_commit { remove(storage, previous.storage_key, previous.id, "replaced") }
+          transaction.after_commit do
+            remove(storage, previous.storage_key, previous.id, "replaced") unless previous.original_storage_status == "discarded"
+            remove_result(storage, processing, previous.id) if processing&.output_storage_key
+          end
         end
         commit_attempted = true
         created
@@ -70,14 +76,21 @@ module DepositVideos
       raise Ineligible, cause: nil
     end
 
-    def current_video
-      DepositVideo.uncached { DepositVideo.find_by(deposit_id: @deposit.id) }
+    def current_video(lock: false)
+      relation = lock ? DepositVideo.lock : DepositVideo.all
+      DepositVideo.uncached { relation.find_by(deposit_id: @deposit.id) }
     end
 
     def remove(storage, key, id, reason)
       storage.delete_temporary_video(key:)
     rescue Storage::Errors::Error
       log_cleanup(reason, id)
+    end
+
+    def remove_result(storage, processing, video_id)
+      storage.delete_processed_video(key: processing.output_storage_key)
+    rescue Storage::Errors::Error
+      log_cleanup("processed_result_replaced", video_id)
     end
 
     def log_cleanup(reason, id)

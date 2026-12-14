@@ -12,3 +12,9 @@ workers:
     processes: <%= Integer(ENV.fetch("VIDEO_VALIDATION_PROCESSES", "1")).tap { |count| raise ArgumentError, "VIDEO_VALIDATION_PROCESSES inválido" unless (1..8).cover?(count) } %>
     polling_interval: 0.1
 <% end %>
+<% if Rails.env.local? %>
+  - queues: "video_processing"
+    threads: <%= DepositVideos::ProcessingConfiguration.new.job_threads %>
+    processes: <%= DepositVideos::ProcessingConfiguration.new.processes %>
+    polling_interval: 0.1
+<% end %>

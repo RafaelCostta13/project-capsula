@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Capsule API
-  version: 1.9.0
+  version: 1.11.0
   description: Contrato da API v1 para saúde, identidade, catálogo, depósitos e vídeos temporários.
   x-administrative-contract: admin.openapi.yaml
 paths:
@@ -1258,7 +1258,7 @@ paths:
       operationId: requestDepositVideoValidation
       summary: Solicita nova análise técnica do vídeo vigente em DEV ou TEST
       description: |
-        Envie a requisição com corpo vazio. Exige depósito em rascunho e vídeo uploaded ou com falha técnica.
+        Envie a requisição com corpo vazio. Exige depósito em rascunho e vídeo uploaded, com falha técnica ou validado antes da introdução do perfil.
         Uma execução interrompida pode ser recuperada depois de encerrada pela fila e transcorrido o prazo operacional.
         Solicitações manuais aceitas têm intervalo mínimo de 60 segundos por UUID e preservam a expiração.
       security:
@@ -1289,6 +1289,246 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AuthError" }
               example: { error: { code: video_validation_unavailable, message: "Validação de vídeo temporariamente indisponível." } }
+
+  /api/v1/deposits/{deposit_id}/video/processing:
+    parameters: &videoProcessingPath
+      - name: deposit_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: showDepositVideoProcessing
+      summary: Consulta o processamento da versão vigente em DEV ou TEST
+      security: &videoProcessingSession
+        - CustomerSession: []
+        - LocalCustomerSession: []
+      parameters:
+        - $ref: "#/components/parameters/Origin"
+      responses:
+        "200": { $ref: "#/components/responses/DepositVideoProcessing" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": &videoProcessingNotFound
+          description: Depósito ou processamento inexistente, de outro titular ou sem vídeo vigente.
+          headers: *noStoreHeaders
+          content: &videoProcessingError
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthError" }
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+    post:
+      operationId: requestDepositVideoProcessing
+      summary: Solicita remux ou transcodificação pelo titular em DEV ou TEST
+      description: O servidor escolhe a operação pelo perfil e pela classificação do vídeo original. O prazo original de retenção é preservado.
+      security: *videoProcessingSession
+      parameters: &videoProcessingWriteParameters
+        - $ref: "#/components/parameters/Origin"
+        - $ref: "#/components/parameters/CustomerCsrf"
+      requestBody: &videoProcessingBody
+        required: false
+        content:
+          application/json:
+            schema: { type: object, maxProperties: 0, additionalProperties: false }
+            example: {}
+      responses:
+        "202": { $ref: "#/components/responses/DepositVideoProcessing" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/DepositVideoNotFound" }
+        "409": &videoProcessingConflict
+          description: Vídeo sem validação, já compatível, expiração próxima, processamento ativo ou concluído ou depósito inelegível.
+          headers: *noStoreHeaders
+          content: *videoProcessingError
+        "413": &videoProcessingBodyTooLarge
+          description: Corpo da solicitação de processamento acima de 4096 bytes.
+          headers: *noStoreHeaders
+          content: *videoProcessingError
+        "415": &videoProcessingMedia
+          description: Use application/json ao enviar corpo.
+          headers: *noStoreHeaders
+          content: *videoProcessingError
+        "422":
+          description: Perfil, codec ou características do vídeo sem suporte.
+          headers: *noStoreHeaders
+          content: *videoProcessingError
+        "429":
+          description: Limite por usuário ou intervalo mínimo entre solicitações.
+          headers: &videoProcessingRetry
+            Cache-Control: { schema: { type: string, enum: [no-store] } }
+            Retry-After: { schema: { type: integer, minimum: 1 }, description: Intervalo em segundos. }
+          content: *videoProcessingError
+        "503":
+          description: Fila cheia ou falha de enfileiramento. A fila cheia retorna Retry-After de 60 segundos.
+          headers: *videoProcessingRetry
+          content: *videoProcessingError
+
+  /api/v1/deposits/{deposit_id}/video/processing/cancel:
+    parameters: *videoProcessingPath
+    post:
+      operationId: cancelDepositVideoProcessing
+      summary: Cancela processamento agendado ou em curso em DEV ou TEST
+      description: Invalida a publicação do resultado pelo worker. O original é preservado.
+      security: *videoProcessingSession
+      parameters: *videoProcessingWriteParameters
+      requestBody: *videoProcessingBody
+      responses:
+        "200": { $ref: "#/components/responses/DepositVideoProcessing" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": *videoProcessingNotFound
+        "409": *videoProcessingConflict
+        "413": *videoProcessingBodyTooLarge
+        "415": *videoProcessingMedia
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+
+  /api/v1/deposits/{deposit_id}/video/preview:
+    parameters: *videoProcessingPath
+    get:
+      operationId: previewDepositVideo
+      summary: Reproduz o conteúdo final privado em DEV ou TEST
+      description: >
+        Entrega progressiva do MP4 vigente com sessão do titular. Aceita intervalo único fechado, aberto
+        ou de sufixo. Ignora sintaxe inválida, unidade desconhecida e múltiplos intervalos. If-Range
+        aceita o ETag forte vigente. Um novo pedido reavalia a versão e a expiração. Uma transferência
+        em andamento pode continuar vinculada ao objeto selecionado após substituição.
+      security: *videoProcessingSession
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+        - name: Range
+          in: header
+          schema: { type: string, example: "bytes=0-1023" }
+        - name: If-Range
+          in: header
+          schema: { type: string }
+      responses:
+        "200":
+          description: MP4 completo em fluxo.
+          headers: &videoPreviewHeaders
+            Cache-Control: { schema: { type: string, example: "private, no-store" } }
+            Accept-Ranges: { schema: { type: string, enum: [bytes] } }
+            ETag: { description: ETag forte derivado do SHA-256., schema: { type: string } }
+            Content-Length: { schema: { type: integer, format: int64 } }
+            Content-Disposition: { schema: { type: string, enum: [inline] } }
+            X-Content-Type-Options: { schema: { type: string, enum: [nosniff] } }
+          content: &videoPreviewBinary
+            video/mp4:
+              schema: { type: string, format: binary }
+        "206":
+          description: Intervalo único de bytes.
+          headers:
+            <<: *videoPreviewHeaders
+            Content-Range: { schema: { type: string, example: "bytes 0-1023/28500000" } }
+          content: *videoPreviewBinary
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": &videoPreviewNotFound
+          description: Depósito ausente, de terceiro ou sem vídeo vigente. Na consulta de aprovação, também indica aprovação ausente.
+          content: *videoProcessingError
+        "409": &videoPreviewConflict
+          description: Conteúdo indisponível para preview ou estado do depósito incompatível.
+          content: *videoProcessingError
+        "416":
+          description: Intervalo fora dos limites do objeto.
+          headers:
+            Content-Range: { schema: { type: string, example: "bytes */28500000" } }
+        "503": &videoPreviewUnavailable
+          description: Armazenamento ou banco indisponível, objeto remoto ausente ou tamanho divergente.
+          content: *videoProcessingError
+    head:
+      operationId: headDepositVideoPreview
+      summary: Consulta cabeçalhos de reprodução privada em DEV ou TEST
+      description: Aplica a autorização do GET. Ignora Range e consulta apenas metadados do objeto remoto.
+      security: *videoProcessingSession
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+      responses:
+        "200":
+          description: Metadados do MP4 completo, sem corpo.
+          headers: *videoPreviewHeaders
+        "400": { description: Solicitação inválida. }
+        "401": { description: Sessão ausente ou inválida. }
+        "403": { description: Origem não autorizada. }
+        "404": { description: Depósito ou vídeo indisponível ao titular. }
+        "409": { description: Conteúdo indisponível para preview ou estado incompatível. }
+        "503": { description: Falha ao confirmar metadados do conteúdo remoto. }
+
+  /api/v1/deposits/{deposit_id}/video/approval:
+    parameters: *videoProcessingPath
+    post:
+      operationId: approveDepositVideo
+      summary: Aprova a versão final conferida pelo titular em DEV ou TEST
+      description: >
+        Compara a identidade informada com os metadados mantidos pelo servidor. A operação
+        equivalente conserva o UUID e o timestamp da aprovação. A retenção acompanha a versão vigente.
+      security: *videoProcessingSession
+      parameters: *videoProcessingWriteParameters
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [content_version_id, content_sha256]
+              properties:
+                content_version_id: { type: string, format: uuid }
+                content_sha256: &videoContentSha256 { type: string, pattern: "^[0-9a-f]{64}$" }
+      responses:
+        "200": &videoApprovalResponse
+          description: Aprovação vigente.
+          headers: *noStoreHeaders
+          content: &videoApprovalBody
+            application/json:
+              schema: { $ref: "#/components/schemas/DepositVideoApproval" }
+        "201":
+          description: Aprovação criada.
+          headers: *noStoreHeaders
+          content: *videoApprovalBody
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": *videoPreviewNotFound
+        "409":
+          description: Identidade alterada, identidade indisponível ou conteúdo inelegível.
+          content: *videoProcessingError
+        "413": *videoProcessingBodyTooLarge
+        "415": *videoProcessingMedia
+        "422":
+          description: Identidade da solicitação inválida.
+          content: *videoProcessingError
+        "503": *videoPreviewUnavailable
+    get:
+      operationId: showDepositVideoApproval
+      summary: Consulta a aprovação vigente em DEV ou TEST
+      security: *videoProcessingSession
+      parameters:
+        - $ref: "#/components/parameters/CatalogOrigin"
+      responses:
+        "200": *videoApprovalResponse
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": *videoPreviewNotFound
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
+    delete:
+      operationId: revokeDepositVideoApproval
+      summary: Revoga a aprovação do vídeo vigente em DEV ou TEST
+      description: Operação idempotente enquanto existir um vídeo vigente em rascunho. Preserva o vídeo final e o prazo.
+      security: *videoProcessingSession
+      parameters: *videoProcessingWriteParameters
+      responses:
+        "204": { description: Vídeo vigente sem aprovação., headers: *noStoreHeaders }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/DepositUnauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": *videoPreviewNotFound
+        "409":
+          description: Depósito em estado incompatível.
+          content: *videoProcessingError
+        "503": { $ref: "#/components/responses/DepositUnavailable" }
 
 components:
   securitySchemes:
@@ -1388,11 +1628,43 @@ components:
           description: Upload confirmado no storage.
         uploaded_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
+    DepositVideoPreview:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [content_version_id, source, content_type, byte_size, duration_ms, width, height, frame_rate, content_sha256, url]
+      properties:
+        content_version_id: { type: string, format: uuid }
+        source: { type: string, enum: [original, processed] }
+        content_type: { type: string, enum: [video/mp4] }
+        byte_size: { type: integer, format: int64, minimum: 1, maximum: 40000000 }
+        duration_ms: { type: integer, minimum: 1, maximum: 60000 }
+        width: { type: integer, minimum: 1 }
+        height: { type: integer, minimum: 1 }
+        frame_rate: { type: number, minimum: 0.000001 }
+        content_sha256: *videoContentSha256
+        url: { type: string, description: Caminho autenticado relativo à API. }
+    DepositVideoApproval:
+      type: object
+      additionalProperties: false
+      required: [id, deposit_video_id, content_version_id, source, video_profile, content_sha256, byte_size, approved_at, expires_at, approval_status]
+      properties: &videoApprovalProperties
+        id: { type: string, format: uuid }
+        deposit_video_id: { type: string, format: uuid }
+        content_version_id: { type: string, format: uuid }
+        source: { type: string, enum: [original, processed] }
+        video_profile: { type: string, enum: [video-profile-v1-dev] }
+        content_sha256: *videoContentSha256
+        byte_size: { type: integer, format: int64, minimum: 1, maximum: 40000000 }
+        approved_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        approval_status: { type: string, enum: [approved] }
     DepositVideo:
       type: object
       additionalProperties: false
       required: [id, deposit_id, byte_size, content_type, status, uploaded_at, expires_at,
-        duration_ms, width, height, video_codec, audio_codec, frame_rate, container_format, validated_at, validation_error_code]
+        duration_ms, width, height, video_codec, audio_codec, frame_rate, container_format, validated_at, validation_error_code,
+        video_profile, compatibility_status, compatibility_error_code, ready_for_preview, processing, preview, approval_status, approval]
       properties:
         <<: *depositVideoProperties
         status: { type: string, enum: [uploaded, validating, validated, rejected, validation_failed] }
@@ -1411,6 +1683,41 @@ components:
             video_stream_missing, invalid_video_dimensions, video_codec_unavailable, storage_unavailable, storage_object_missing,
             storage_size_mismatch, probe_unavailable, probe_timeout, probe_resource_limit, probe_output_invalid,
             validation_interrupted, validation_enqueue_failed, validation_internal_error]
+        video_profile: { type: string, nullable: true, enum: [video-profile-v1-dev, null] }
+        compatibility_status: { type: string, nullable: true, enum: [compatible, remux_required, transcoding_required, unsupported, null] }
+        compatibility_error_code: { type: string, nullable: true, enum: [unsupported_input_codec, unsupported_video_characteristics, null] }
+        ready_for_preview:
+          type: boolean
+          description: A versão vigente possui conteúdo final tecnicamente elegível e identidade SHA-256 completa.
+        processing:
+          $ref: "#/components/schemas/DepositVideoProcessing"
+        preview:
+          $ref: "#/components/schemas/DepositVideoPreview"
+        approval_status: { type: string, enum: [pending, approved] }
+        approval:
+          type: object
+          nullable: true
+          additionalProperties: false
+          required: [id, deposit_video_id, content_version_id, source, video_profile, content_sha256, byte_size, approved_at, expires_at, approval_status]
+          properties: *videoApprovalProperties
+    DepositVideoProcessing:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [id, status, operation, byte_size, content_type, duration_ms, width, height, video_codec, audio_codec, frame_rate, error_code]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [queued, processing, processed, processing_failed, cancelled] }
+        operation: { type: string, enum: [remux, transcode] }
+        byte_size: { type: integer, format: int64, nullable: true, minimum: 1, maximum: 40000000 }
+        content_type: { type: string, nullable: true, enum: [video/mp4, null] }
+        duration_ms: { type: integer, format: int64, nullable: true, minimum: 1, maximum: 60000 }
+        width: { type: integer, nullable: true, minimum: 1, maximum: 1920 }
+        height: { type: integer, nullable: true, minimum: 1, maximum: 1920 }
+        video_codec: { type: string, nullable: true, enum: [h264, null] }
+        audio_codec: { type: string, nullable: true, enum: [aac, null] }
+        frame_rate: { type: number, nullable: true, minimum: 0.000001, maximum: 30 }
+        error_code: { type: string, nullable: true, maxLength: 64 }
     DepositTitle:
       type: string
       nullable: true
@@ -1647,6 +1954,16 @@ components:
       schema:
         type: string
   responses:
+    DepositVideoProcessing:
+      description: Metadados da execução associada à versão atual do vídeo.
+      headers: *noStoreHeaders
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [processing]
+            properties:
+              processing: { $ref: "#/components/schemas/DepositVideoProcessing" }
     DepositVideoMetadata:
       description: Metadados privados e resultado disponível da validação do vídeo temporário.
       headers: *noStoreHeaders

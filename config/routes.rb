@@ -5,6 +5,8 @@ Rails.application.routes.draw do
       get "health/ready", to: "health#ready"
       if ApiProfile.admin?
         namespace :admin do
+          get "capsules/:id/crypto/nonce-status", to: "nonce_status#show", format: false if Rails.env.local?
+          get "capsules/:id/crypto/key/status", to: "capsule_keys#show", format: false if Rails.env.local?
           resources :capsules, only: %i[index show create], format: false
           patch "capsules/:id", to: "capsules#update", format: false
           post "capsules/:id/:transition", to: "capsules#transition", format: false,
@@ -12,6 +14,11 @@ Rails.application.routes.draw do
           put "capsules/:id/cover", to: "capsules#replace_cover", format: false
           get "capsules/:id/cover", to: "capsules#show_cover", format: false
           delete "capsules/:id/cover", to: "capsules#remove_cover", format: false
+          get "capsules/:id/crypto/parameters", to: "capsules#show_crypto_parameters", format: false
+          get "capsules/:id/crypto/parameters/export", to: "capsules#export_crypto_parameters", format: false
+          if Rails.env.local?
+            post "capsules/:id/crypto/parameters", to: "capsules#backfill_crypto_parameters", format: false
+          end
           scope "auth", controller: "sessions" do
             post "login", action: :login, format: false
             post "mfa", action: :complete, format: false
@@ -28,6 +35,8 @@ Rails.application.routes.draw do
             post "recovery_codes", action: :renew_codes, format: false
           end
         end
+      elsif ApiProfile.custody? && Rails.env.local?
+        post "admin/capsules/:id/crypto/key", to: "admin/capsule_keys#create", format: false
       elsif ApiProfile.current == "public"
         get "capsules", to: "catalog#index", format: false
         get "capsules/:id", to: "catalog#show", format: false
@@ -37,6 +46,13 @@ Rails.application.routes.draw do
         if Rails.env.local?
           get "deposits/:deposit_id/video", to: "deposits#show_video", format: false
           post "deposits/:deposit_id/video/validation", to: "deposits#validate_video", format: false
+          get "deposits/:deposit_id/video/processing", to: "deposits#show_processing", format: false
+          post "deposits/:deposit_id/video/processing", to: "deposits#request_processing", format: false
+          post "deposits/:deposit_id/video/processing/cancel", to: "deposits#cancel_processing", format: false
+          match "deposits/:deposit_id/video/preview", to: "deposits#preview_video", via: %i[get head], format: false
+          get "deposits/:deposit_id/video/approval", to: "deposits#show_approval", format: false
+          post "deposits/:deposit_id/video/approval", to: "deposits#approve_video", format: false
+          delete "deposits/:deposit_id/video/approval", to: "deposits#revoke_approval", format: false
           put "deposits/:deposit_id/video", to: "deposits#upload_video", format: false
         end
         scope "registration", controller: "registration/registrations" do

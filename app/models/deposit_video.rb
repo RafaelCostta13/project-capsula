@@ -7,6 +7,10 @@ class DepositVideo < ApplicationRecord
   attr_readonly :id, :deposit_id, :storage_key, :byte_size, :content_type, :uploaded_at, :expires_at
 
   belongs_to :deposit, inverse_of: :video
+  has_one :processing, class_name: "DepositVideoProcessing", inverse_of: :deposit_video
+  has_one :approval, class_name: "DepositVideoApproval", inverse_of: :deposit_video
+
+  scope :original_available, -> { where(original_storage_status: "available") }
 
   scope :unexpired, -> { where("expires_at > ?", Time.current) }
 

@@ -12,6 +12,8 @@ module Api
         rescue_from Administration::Flow::CapsuleNotFound, with: :not_found
         rescue_from Administration::Flow::Conflict, ActiveRecord::StaleObjectError, with: :version_conflict
         rescue_from Administration::Flow::PublicationIncomplete, with: :publication_incomplete
+        rescue_from Administration::Flow::CapsuleParametersMissing, with: :crypto_parameters_missing
+        rescue_from CapsuleKeyParameter::Unavailable, with: :crypto_parameters_unavailable
         rescue_from Administration::CoverImage::Invalid, with: :invalid_cover
         rescue_from Administration::ThumbnailFiles::Unavailable, Administration::CoverImage::Unavailable, with: :storage_unavailable
 
@@ -36,6 +38,24 @@ module Api
         def create
           capsule = flow.create_capsule(@session, editable_attributes(input))
           render json: { capsule: metadata(capsule) }, status: :created
+        end
+
+        def show_crypto_parameters
+          parameters = flow.read_capsule_parameters(@session, capsule_id)
+          render body: parameters.export_json, content_type: "application/json"
+        end
+
+        def export_crypto_parameters
+          parameters = flow.read_capsule_parameters(@session, capsule_id, export: true)
+          send_data parameters.export_json, type: "application/json", disposition: "attachment",
+            filename: "capsule-#{parameters.capsule_id}-g1.json"
+        end
+
+        def backfill_crypto_parameters
+          raise InvalidInput unless input.empty?
+
+          parameters = flow.backfill_capsule_parameters(@session, capsule_id)
+          render body: parameters.export_json, content_type: "application/json"
         end
 
         def update
@@ -191,6 +211,14 @@ module Api
 
         def not_found
           failure(404)
+        end
+
+        def crypto_parameters_missing
+          failure(409, code: "capsule_parameters_missing", message: "A cápsula ainda não possui parâmetros criptográficos.")
+        end
+
+        def crypto_parameters_unavailable
+          failure(503, code: "capsule_parameters_unavailable", message: "Parâmetros criptográficos temporariamente indisponíveis.")
         end
 
         def version_conflict

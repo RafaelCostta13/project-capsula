@@ -105,7 +105,7 @@ dc_dev up -d --wait app worker
 dc_dev exec -T worker /usr/local/libexec/capsule-ffprobe -version
 ```
 
-O build fixa FFprobe 7.1.4 e confere o SHA-256 do tarball oficial. A imagem contém apenas o executável de inspeção para este fluxo. Ele recebe um descritor somente de leitura de arquivo local, aceita apenas o protocolo `fd` e os demuxers MOV/MP4 e Matroska/WebM. O worker ainda verifica a assinatura específica de cada formato. A compilação desabilita rede e decodificadores. O lançador Linux usa seccomp, herda apenas os descritores necessários e roda como usuário não privilegiado. Usa ambiente reduzido e elimina o subprocesso em caso de timeout. [Fonte do FFmpeg 7.1.4](https://ffmpeg.org/releases/ffmpeg-7.1.4.tar.xz)
+Na versão 0.17.0, o build fixa FFprobe e FFmpeg 7.1.5 e confere o SHA-256 do tarball oficial. O FFprobe usa o protocolo `fd` com os demuxers MOV/MP4 e Matroska/WebM e decodificadores selecionados para identificar características técnicas. O worker confere a assinatura do contêiner, entrega um descritor de arquivo local e executa a inspeção como usuário não privilegiado sob seccomp. O processo recebe ambiente reduzido e termina no limite de tempo. [Distribuição oficial do FFmpeg](https://ffmpeg.org/download.html)
 
 | Configuração | Padrão | Faixa |
 | --- | --- | --- |
@@ -121,3 +121,56 @@ A fila `video_validation` usa um thread por processo. A fila padrão mantém `JO
 Após interrupção do worker, o Solid Queue marca as execuções abandonadas como falhas ao reconciliar o processo. Quando a fila já tiver encerrado a execução e a tentativa superar a soma dos timeouts de transferência e FFprobe, o titular pode solicitar nova validação via POST. Se a fila ainda mostrar uma execução reclamada, confira o processo e seu heartbeat no Solid Queue e aguarde a reconciliação do supervisor antes de reenviar. Preserve o UUID do objeto, a referência e a data de expiração. Uma substituição usa novo UUID.
 
 `validated` registra a validação técnica inicial. Compatibilidade comercial e aprovação pelo titular pertencem a etapas próprias, assim como criptografia, preservação e selamento. A validação inspeciona metadados e tem alcance limitado para detectar corrupção. A homologação dos limites e parâmetros comerciais permanece pendente. [RF016](../rf/RF016.md)
+
+## Processamento de vídeos RF017
+
+O perfil `video-profile-v1-dev` é comum aos futuros clientes Web, Android e iOS. O processamento começa prioritariamente no dispositivo. A API classifica o original durante a inspeção obrigatória e oferece processamento complementar mediante solicitação do titular. Um original compatível fica intacto, inclusive as tags que já continha. Essa retenção de metadados pessoais exige decisão antes da habilitação comercial.
+
+O perfil exige MP4, H.264 yuv420p, AAC-LC opcional com até dois canais, duração de até 60 segundos, até 30 FPS e resolução codificada até 1920 × 1080 na horizontal ou 1080 × 1920 na vertical. O limite final é 40.000.000 bytes e a entrada segue limitada a 64 MiB. Bitrates de referência de 4,5 Mbps no vídeo e 128 kbps no áudio orientam a codificação. A transcodificação usa CRF 23, preset `fast` e buffer de 9 Mbit. O remux mantém as trilhas selecionadas por stream copy e organiza o MP4 com faststart. O FFprobe valida toda saída de forma independente e admite diferença de duração de até 100 ms, dentro de 60 segundos.
+
+Os codecs de entrada para processamento são H.264, HEVC, VP8 e VP9 no vídeo, e AAC, Opus, Vorbis, MP3, PCM S16LE e PCM S24LE no áudio. HDR, matrizes de orientação fora das rotações suportadas e características essenciais indeterminadas recebem classificação `unsupported`. Para taxas variáveis cujo FFprobe indique cadência acima do limite, o encoder seleciona quadros existentes com espaçamento mínimo e valida novamente a cadência e a duração. Configurações de mídia e formatos reais permanecem em homologação na PD-10 e RT-038.
+
+Configure `STORAGE_VIDEO_PROCESSING_ACCESS_KEY_ID` e `STORAGE_VIDEO_PROCESSING_SECRET_ACCESS_KEY` com par independente. O worker lê originais com a identidade de validação e usa a identidade de processamento para gravar, conferir e compensar candidatos no prefixo `temporary/processed-videos/` do bucket privado de vídeos temporários. O processo público usa a identidade de upload para remover objetos da versão substituída após o commit. O processo administrativo fica fora da rede de storage e sem as credenciais de mídia. Após aplicar a migration e os grants, reconstrua as imagens da API e do primário e recrie API, worker e storage pelo Compose DEV.
+
+A referência inicial é de oito núcleos e 16 GB de RAM. A capacidade depende dos limites do ambiente e do perfil dos arquivos. Use as variáveis abaixo no Compose DEV. Os números são inteiros positivos e configurações fora das faixas aceitas impedem a inicialização.
+
+| Variável a partir de `VIDEO_PROCESSING_` | Inicial | Unidade ou efeito |
+| --- | --- | --- |
+| `PROCESSES`, `JOB_THREADS` | 1, 1 | Processos e threads de jobs exclusivos da fila `video_processing`. |
+| `FFMPEG_THREADS` | 2 | Threads para decodificação, encoders e filtros. Consumo total de CPU também depende dos componentes. |
+| `TIMEOUT` | 300 | Segundos de relógio e limite de CPU do processo FFmpeg. |
+| `MEMORY_LIMIT` | 2.147.483.648 | Bytes de espaço de endereçamento por processo. |
+| `OUTPUT_LIMIT` | 262.144 | Bytes somados de stdout e stderr mantidos durante a execução. |
+| `MAX_FILE_BYTES` | 40.000.000 | Limite físico do arquivo de saída, configurável até o teto do perfil. |
+| `TEMPORARY_BYTES` | 268.435.456 | Orçamento por tentativa para a soma de original e saída. O worker também verifica espaço livre. |
+| `GLOBAL_LIMIT`, `USER_LIMIT` | 100, 3 | Referências pendentes e ativas, limitadas atomicamente no PostgreSQL. Cada depósito tem uma única versão vigente. |
+| `ATTEMPTS`, `RETRY_DELAY` | 2, 60 | Total de tentativas por ciclo e segundos até repetir falha transitória confirmada. |
+| `REQUEST_INTERVAL`, `EXPIRATION_RESERVE` | 60, 600 | Segundos de intervalo entre solicitações e reserva mínima até a expiração para iniciar. |
+
+`default` e `video_validation` conservam suas próprias configurações. Workers em outro host usam a mesma versão da aplicação e os mesmos PostgreSQL, Solid Queue e storage primário. Cada tentativa usa um temporário privado local. O lançador FFmpeg usa seccomp e Landlock ABI 3 ou superior, exige execução sem privilégios e limita o acesso à entrada por descritor e à saída criada previamente. Um kernel sem esse ABI causa falha de execução. O build estático utiliza `libx264-dev`, `libseccomp-dev` e `pkg-config`. FFmpeg com libx264 usa GPLv2 e FFprobe usa LGPLv2.1 neste build. As licenças acompanham a imagem e precisam passar por revisão jurídica e de distribuição antes da produção. [Orientação jurídica do FFmpeg](https://ffmpeg.org/legal.html)
+
+### Recuperação do processamento
+
+Consulte estado e código normalizado pelo GET do titular. Para `processing_interrupted`, confirme que a execução anterior terminou na fila e aguarde a janela formada por dois timeouts de transferência, dois de inspeção e um de FFmpeg. Solicite novamente enquanto o original estiver vigente e com reserva operacional. O novo ciclo usa o mesmo registro e outro UUID de job. Falhas de codec, timeout de mídia, limite de recursos, perfil, duração ou tamanho exigem investigação do arquivo ou processamento no dispositivo.
+
+Se o PUT ou o commit forem indeterminados, preserve original e candidato. Use a ocorrência normalizada nos logs para localizar o UUID. Compare a referência no PostgreSQL com a chave do candidato no storage pelo procedimento de operação. Confirme que nenhum job ativo pode publicar o objeto antes de compensar uma sobra. Objetos com titularidade incerta exigem verificação manual. Após parada abrupta, confira se há tentativas locais residuais sem processo ativo antes de remover temporários. O fluxo mantém a expiração inicial de 24 horas. O RF018 integra o descarte do original após aprovação explícita. A limpeza periódica continua em RT-037. [RF017](../rf/RF017.md)
+
+## Reprodução e aprovação RF018
+
+O processo público usa a identidade S3 `temporary_videos` existente para ler os originais e resultados confirmados. A mesma identidade conserva as operações de upload, substituição e descarte do original já permitidas. A identidade do worker de validação continua somente leitura. A identidade de processamento continua restrita às chaves de resultado. O processo administrativo permanece fora da rede dos vídeos.
+
+O GET de metadados apresenta o original MP4 compatível ou o resultado confirmado quando há identidade completa. A validação calcula SHA-256 no download de inspeção. O worker calcula o SHA-256 do MP4 final antes do PUT. A chave de resultado inclui um UUID novo por tentativa. Chaves de versões publicadas são exclusivas e não são sobrescritas. A criptografia futura precisa conferir o SHA-256 recuperado com o valor aprovado antes de confirmar a preservação.
+
+A preview oferece GET e HEAD autenticados. Range simples fechado, aberto ou de sufixo resulta em 206. Range inválido ou múltiplo resulta em 200. If-Range confere o ETag forte da versão atual. O cliente deve reiniciar o player se mudar a identidade. Um stream em andamento pode continuar após uma substituição, vinculado à chave que escolheu originalmente. Para media cross-origin em uma origem CORS autorizada, use `crossorigin="use-credentials"`. O corpo é progressivo. `VIDEO_PREVIEW_BUFFER_BYTES` tem default 65536 e intervalo de 1 a 1048576. `VIDEO_PREVIEW_TIMEOUT` tem default 180 segundos e intervalo de 1 a 600. A conexão com S3 usa os timeouts RF003. `VIDEO_PREVIEW_MAX_BYTES` permite reduzir o limite de seleção, cujo default e teto são 40.000.000 bytes do perfil DEV.
+
+A aprovação verifica metadados remotos antes de adquirir os locks da cápsula, do depósito e do vídeo. Uma repetição equivalente retorna a aprovação existente com 200. POST inicial retorna 201 e DELETE idempotente retorna 204. A confirmação do titular é uma declaração explícita. Presença do SHA-256 no banco e HEAD remoto não verificam os bytes atuais do objeto. A retenção do vídeo e o estado `draft` são preservados. A futura integração financeira deve bloquear revogação e substituição sob compromisso financeiro em RT-033.
+
+### Recuperação de registros sintéticos
+
+Aplique a migration e os grants antes de operar. Informe apenas UUIDs de vídeos sintéticos DEV/TEST. Execute uma versão por vez.
+
+1. Para original compatível sem SHA-256, solicite `POST /api/v1/deposits/:deposit_id/video/validation` com a sessão do titular, origem autorizada e CSRF. O worker revalida o objeto e calcula o digest no mesmo download, mantendo o prazo e a classificação que já existiam.
+2. Para resultado `processed` legado sem identidade, execute no worker `bin/rails runner 'puts DepositVideos::ProcessedIdentityBackfill.call(ARGV.fetch(0))' <uuid-do-video>`. O runner lê o resultado vigente incrementalmente e deriva o UUID pelo objeto confirmado. `true` indica gravação. `false` indica ineligibilidade ou corrida com outro operador ou com uma substituição.
+3. Para `discard_pending`, execute no processo público `bin/rails runner 'puts DepositVideos::OriginalDiscard.new(ARGV.fetch(0)).call' <uuid-do-video>`. A pendência é criada somente junto de uma aprovação de resultado processado. O descarte confere a referência remota de resultado, apaga somente a chave do original daquela versão e confirma ausência antes de registrar `discarded`. Uma resposta indeterminada preserva a pendência. A revogação preserva o resultado e não reativa o original. A rotina periódica continua em RT-037.
+
+A expiração continua em 24 horas. A interpretação de RN-009 aplicada em DEV/TEST descarta o original excedente após aprovação do resultado e está registrada para futura ratificação. Conexões simultâneas, clientes lentos e consumo de largura de banda seguem em RT-039. [RF018](../rf/RF018.md)

@@ -1,5 +1,6 @@
 class Capsule < ApplicationRecord
-  NONCOMMERCIAL_SCHEMA_VERSIONS = [ 20261212080000, 20261212090000, 20261212100000 ].freeze
+  NONCOMMERCIAL_SCHEMA_VERSIONS = [ 20261212080000, 20261212090000, 20261212100000, 20261213090000, 20261213100000,
+    20261214090000, 20261214100000 ].freeze
   STATES = %w[draft published suspended].freeze
   MAX_INTEGER = (2**63) - 1
   EDITABLE_FIELDS = %w[name description opening_date price_cents currency].freeze
@@ -16,6 +17,7 @@ class Capsule < ApplicationRecord
 
   belongs_to :cover, class_name: "CapsuleCover", optional: true
   has_one :first_publication, class_name: "CapsulePublication"
+  has_one :key_parameters, class_name: "CapsuleKeyParameter"
   has_many :deposits
 
   validates :name, presence: true, length: { maximum: 150 }
@@ -64,6 +66,13 @@ class Capsule < ApplicationRecord
       NONCOMMERCIAL_SCHEMA_VERSIONS.include?(self.class.connection_pool.migration_context.current_version)
 
     sql = self.class.sanitize_sql_array([ "SELECT public.capsule_has_deposit_commitments(?::uuid)", id ])
+    !self.class.with_connection { |connection| connection.select_value(sql) }
+  end
+
+  def eligible_for_key_parameters_backfill?
+    return false unless editable_before_commitments?
+
+    sql = self.class.sanitize_sql_array([ "SELECT public.capsule_has_crypto_history(?::uuid)", id ])
     !self.class.with_connection { |connection| connection.select_value(sql) }
   end
 

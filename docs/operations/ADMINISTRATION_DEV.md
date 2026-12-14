@@ -1,5 +1,12 @@
 # Operação administrativa em DEV
 
+Desde o RF019, a criação de cápsulas requer `CAPSULE_CRYPTO_ENVIRONMENT=DEV`
+e `CAPSULE_CRYPTO_MASTER_ID` explícito com um rótulo sintético. O override
+`compose.admin-dev.yaml` encaminha ambos ao processo administrativo. O TEST
+usa outro banco e um rótulo sintético próprio. A consulta e a exportação
+históricas seguem disponíveis durante uma mudança da configuração de criação.
+[Rotas e cadastro legado](../crypto/CAPSULE_API_INTEGRATION.md)
+
 ## Preparação
 
 Preencha os seis segredos PostgreSQL independentes de `.env.example` na configuração local. Use segredos novos em volumes novos. Para adotar um volume anterior, informe a senha PostgreSQL de bootstrap já usada pelo volume. O bootstrap transfere os objetos legados de `capsule_dev`, desativa o login antigo e permite repetir a configuração com os mesmos valores. Faça a atualização sem instâncias antigas atendendo.
@@ -56,3 +63,10 @@ A prévia administrativa continua autenticada. A cápsula em rascunho guarda
 a capa apenas no volume privado. Use a versão atual da cápsula e as provas
 de transição previstas no contrato.
 [Instalação e migração](CATALOG_DEV.md) · [OpenAPI](../api/admin.openapi.yaml)
+
+## Custódia RF020
+
+O publicador de cápsulas pode emitir uma prova vinculada à cápsula, cadastrar
+a chave no perfil privado `api-custody` e consultar seu estado na API
+administrativa. Os caminhos, a instalação dos dois arquivos e a recuperação
+controlada estão no [procedimento de provisionamento DEV](CAPSULE_KEY_PROVISIONING.md).

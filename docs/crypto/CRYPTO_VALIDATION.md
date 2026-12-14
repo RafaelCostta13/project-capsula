@@ -25,3 +25,14 @@ Tipos inválidos geram TypeError. Limite, estrutura, UUID ou finalidade inválid
 O núcleo não publica, persiste ou devolve o plaintext ou a chave. A autenticação por Cryptography pode alocar temporariamente o plaintext inteiro, além dos buffers internos. Descartar a referência não garante apagar a memória do Python, swap ou dumps. Dimensionar o limite local considerando esse custo. O limite local não define o tamanho comercial de um vídeo nem um orçamento de uso da chave.
 
 A referência de interoperabilidade é o envelope sintético reproduzido em Ruby/OpenSSL. O teste de integração deriva a chave com o RF004 e autentica o mesmo objeto com o RF005. A homologação de produção, o fluxo completo de recuperação e os controles de custódia, transporte, nonces e restauração continuam pendentes. [Vetores de referência](TEST_VECTORS.md)
+
+## Verificação interna Rails
+
+`EnvelopeVerification.authenticate` opera pelo perfil sintético RF022 e
+recebe um descritor legível e reposicionável, uma identidade esperada,
+o tamanho exato e o SHA-256 binário externo. A recuperação usa os
+parâmetros históricos dessa identidade. O verificador confere tamanho,
+AAD v1, SHA-256, nonce e tag e descarta os bytes intermediários em
+memória. O resultado é somente o SHA-256 do plaintext autenticado para
+comparação de fixtures. A verificação preserva o estado
+`provisioned_unconfirmed`. [RT-042](../project/TECHNICAL_REVIEW_BACKLOG.md)

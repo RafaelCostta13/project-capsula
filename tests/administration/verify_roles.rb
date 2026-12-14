@@ -32,6 +32,21 @@ roles.each do |role, variable|
   abort "Papel inesperado" unless row.values_at("current_user", "session_user") == [ role, role ]
   abort "Papel com poderes indevidos" unless row.values_at("rolsuper", "rolcreatedb", "rolcreaterole", "rolbypassrls").all? { |flag| flag == "f" }
 
+  unless role == "capsule_migrate"
+    denied = role != "capsule_admin"
+    isolated_query(connection, "SELECT * FROM capsule_key_parameters LIMIT 0", denied:)
+    isolated_query(connection, "INSERT INTO capsule_key_parameters " \
+      "(capsule_id, environment, master_id, salt, crypto_version, key_generation, created_at) " \
+      "SELECT gen_random_uuid(), 'DEV', 'rf019-test', decode(repeat('00', 32), 'hex'), 1, 1, now() WHERE false", denied:)
+    isolated_query(connection, "INSERT INTO capsule_key_parameters (id) SELECT gen_random_uuid() WHERE false", denied: true)
+    %w[id capsule_id environment master_id salt crypto_version key_generation created_at].each do |column|
+      isolated_query(connection, "UPDATE capsule_key_parameters SET #{column} = #{column} WHERE false", denied: true)
+    end
+    isolated_query(connection, "DELETE FROM capsule_key_parameters WHERE false", denied: true)
+    isolated_query(connection, "TRUNCATE capsule_key_parameters", denied: true)
+    isolated_query(connection, "SELECT public.capsule_has_crypto_history(gen_random_uuid())", denied:)
+  end
+
   if role == "capsule_migrate"
     view = connection.exec("SELECT viewowner FROM pg_views WHERE schemaname = 'public' AND viewname = 'public_capsules'").first
     abort "Proprietário inesperado da projeção" unless view&.fetch("viewowner") == role
@@ -155,14 +170,38 @@ roles.each do |role, variable|
     isolated_query(connection, "INSERT INTO deposits(title) SELECT 'Título sintético' WHERE false", denied: true)
     isolated_query(connection, "UPDATE deposits SET title = NULL WHERE false", denied: true)
     isolated_query(connection, "DELETE FROM deposits WHERE false", denied: true)
-    isolated_query(connection, "SELECT public.lock_capsule_for_deposit(gen_random_uuid())", denied: true)
+    isolated_query(connection, "SELECT public.lock_capsule_for_deposit(gen_random_uuid())", denied: role != "capsule_worker")
     isolated_query(connection, "SELECT * FROM deposit_videos LIMIT 0", denied: role != "capsule_worker")
     isolated_query(connection, "INSERT INTO deposit_videos(id) SELECT gen_random_uuid() WHERE false", denied: true)
     isolated_query(connection, "UPDATE deposit_videos SET expires_at = CURRENT_TIMESTAMP WHERE false", denied: true)
     isolated_query(connection, "DELETE FROM deposit_videos WHERE false", denied: true)
   end
+  unless role == "capsule_migrate"
+    isolated_query(connection, "SELECT * FROM deposit_video_processings LIMIT 0", denied: !%w[capsule_public capsule_worker].include?(role))
+    isolated_query(connection, "INSERT INTO deposit_video_processings(id, deposit_video_id, video_profile, operation, status, " \
+      "processing_job_id, requested_at, created_at, updated_at) SELECT id, deposit_video_id, video_profile, operation, status, " \
+      "processing_job_id, requested_at, created_at, updated_at FROM deposit_video_processings WHERE false RETURNING id",
+      denied: role != "capsule_public")
+    isolated_query(connection, "UPDATE deposit_video_processings SET output_duration_ms = 1000 WHERE false", denied: role != "capsule_worker")
+    isolated_query(connection, "DELETE FROM deposit_video_processings WHERE false", denied: role != "capsule_public")
+    %w[id deposit_video_id video_profile created_at].each do |column|
+      isolated_query(connection, "UPDATE deposit_video_processings SET #{column} = #{column} WHERE false", denied: true)
+    end
+  end
+  unless role == "capsule_migrate"
+    isolated_query(connection, "SELECT * FROM deposit_video_approvals LIMIT 0", denied: role != "capsule_public")
+    isolated_query(connection, "INSERT INTO deposit_video_approvals SELECT * FROM deposit_video_approvals WHERE false",
+      denied: role != "capsule_public")
+    isolated_query(connection, "DELETE FROM deposit_video_approvals WHERE false", denied: role != "capsule_public")
+    isolated_query(connection, "UPDATE deposit_video_approvals SET content_sha256 = content_sha256 WHERE false", denied: true)
+    isolated_query(connection, "UPDATE deposit_videos SET original_storage_status = 'discard_pending' WHERE false",
+      denied: role != "capsule_public")
+    isolated_query(connection, "UPDATE deposit_videos SET content_sha256 = NULL WHERE false", denied: role != "capsule_worker")
+    isolated_query(connection, "UPDATE deposit_video_processings SET output_sha256 = NULL, output_version_id = NULL WHERE false",
+      denied: role != "capsule_worker")
+  end
   if role == "capsule_worker"
-    isolated_query(connection, "SELECT id, status FROM deposits LIMIT 0")
+    isolated_query(connection, "SELECT id, status, capsule_id FROM deposits LIMIT 0")
     isolated_query(connection, "SELECT title FROM deposits LIMIT 0", denied: true)
     isolated_query(connection, "UPDATE deposit_videos SET status = 'validated', duration_ms = 1000, " \
       "validated_at = CURRENT_TIMESTAMP, validation_job_id = NULL WHERE false")

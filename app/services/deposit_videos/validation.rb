@@ -1,3 +1,4 @@
+require "digest"
 require "timeout"
 require "tmpdir"
 
@@ -42,18 +43,29 @@ module DepositVideos
     private
 
     def eligible
-      DepositVideo.unexpired.where(id: @video_id, validation_job_id: @job_id,
+      DepositVideo.unexpired.original_available.where(id: @video_id, validation_job_id: @job_id,
         deposit_id: Deposit.where(status: "draft").select(:id)).where("expires_at > clock_timestamp()")
     end
 
     def acquire
       DepositVideo.transaction do
-        @video = eligible.where(status: %w[uploaded validation_failed]).lock.first
-        if @video
+        original = eligible.where(status: %w[uploaded validation_failed])
+        legacy = legacy_candidates
+        @video = original.or(legacy).lock.first
+        @legacy = @video&.status == "validated"
+        if @legacy
+          true
+        elsif @video
           @attempt_started_at = Time.current
           @video.update!(status: "validating", validation_started_at: @attempt_started_at, validation_error_code: nil)
         end
       end
+    end
+
+    def legacy_candidates
+      eligible.where(status: "validated", video_profile: nil).or(
+        eligible.where(status: "validated", compatibility_status: "compatible", content_sha256: nil)
+      )
     end
 
     def read_metadata(configuration)
@@ -62,8 +74,9 @@ module DepositVideos
       storage = Storage::Registry.fetch(:video_validation)
       Dir.mktmpdir("capsule-video-validation-") do |directory|
         result = nil
+        digest = Digest::SHA256.new
         Timeout.timeout(configuration.transfer_timeout, TransferTimedOut) do
-          storage.get_object(key: @video.storage_key, max_bytes: @video.byte_size, directory:) do |file, info|
+          storage.get_object(key: @video.storage_key, max_bytes: @video.byte_size, directory:, digest:) do |file, info|
             raise Storage::Errors::SizeLimitError unless file.size == @video.byte_size && info.size == @video.byte_size
 
             # Keep the verified anonymous file alive after the S3 timer stops.
@@ -74,7 +87,13 @@ module DepositVideos
         raise Metadata::Rejected, "invalid_container" unless ContainerType.detect(result) == @video.content_type
 
         metadata = Probe.new(configuration).call(result)
-        Metadata.new(metadata, @video.content_type).attributes
+        inspection = Metadata.new(metadata, @video.content_type)
+        profile = Profile.new(inspection, @video.byte_size)
+        if @video.video_profile.present? && profile.status != "compatible"
+          raise Metadata::Rejected, "invalid_media"
+        end
+        identity = profile.status == "compatible" ? { content_sha256: digest.hexdigest } : {}
+        inspection.attributes.merge(profile.attributes).merge(identity)
       ensure
         result&.close
       end
@@ -83,8 +102,15 @@ module DepositVideos
     def finish(status, retrying: false, **attributes)
       now = Time.current
       attributes[:validated_at] = now if status == "validated"
-      relation = eligible.where(status: "validating", validation_started_at: @attempt_started_at)
-      return false unless relation.update_all(**attributes, status:, updated_at: now, validation_job_id: retrying ? @job_id : nil) == 1
+      if @legacy
+        relation = legacy_candidates
+        changes = attributes.slice(:content_sha256)
+        changes.merge!(attributes.slice(:video_profile, :compatibility_status, :compatibility_error_code)) if @video.video_profile.nil?
+      else
+        relation = eligible.where(status: "validating", validation_started_at: @attempt_started_at)
+        changes = attributes.merge(status:)
+      end
+      return false unless relation.update_all(**changes, updated_at: now, validation_job_id: retrying ? @job_id : nil) == 1
 
       elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - @started) * 1000).round
       Rails.logger.info("deposit_video_validation video_id=#{@video_id} status=#{status} code=#{attributes[:validation_error_code]} duration_ms=#{elapsed}")

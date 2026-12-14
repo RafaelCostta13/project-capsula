@@ -17,8 +17,9 @@ module CapsuleApi
         stream.puts
       end
 
-      %w[lock_capsule_for_deposit capsule_has_deposit_commitments].each do |name|
-        signature = "public.#{name}(uuid)"
+      %w[lock_capsule_for_deposit(uuid) capsule_has_deposit_commitments(uuid) capsule_has_crypto_history(uuid)
+        reject_capsule_identity_change()].each do |name|
+        signature = "public.#{name}"
         function = @connection.select_value("SELECT pg_get_functiondef(to_regprocedure('#{signature}'))")
         next unless function
 
@@ -28,6 +29,18 @@ module CapsuleApi
         stream.puts "  SQL"
         stream.puts
       end
+
+      triggers = @connection.select_values(<<~SQL)
+        SELECT pg_get_triggerdef(oid) FROM pg_trigger
+        WHERE NOT tgisinternal AND (
+          (tgrelid = to_regclass('public.capsules') AND tgname = 'protect_capsule_uuid') OR
+          (tgrelid = to_regclass('public.capsule_key_parameters') AND tgname = 'protect_capsule_parameters') OR
+          (tgrelid = to_regclass('public.capsule_operational_keys') AND tgname = 'protect_capsule_operational_keys') OR
+          (tgrelid = to_regclass('public.capsule_key_custody_states') AND tgname = 'protect_capsule_custody_state')
+        ) ORDER BY tgname
+      SQL
+      triggers.each { |trigger| stream.puts "  execute #{trigger.inspect}" }
+      stream.puts if triggers.any?
     end
   end
 end

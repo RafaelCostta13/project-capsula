@@ -17,6 +17,7 @@ module DepositVideos
       end
 
       @format = document.fetch("format")
+      @stream_count = document.fetch("streams").size
       @audio, @video = document.fetch("streams").partition { |stream| stream["codec_type"] == "audio" }
       @video.select! do |stream|
         stream["codec_type"] == "video" && %w[attached_pic timed_thumbnails still_image].none? { |flag| flagged?(stream, flag) }
@@ -25,8 +26,14 @@ module DepositVideos
       raise Rejected, "invalid_container" unless @format["format_name"].to_s.split(",").include?(expected)
     end
 
+    attr_reader :stream_count
+
+    def selected_streams
+      [ main_stream(@video), main_stream(@audio) ]
+    end
+
     def attributes
-      video = main_stream(@video)
+      video, audio = selected_streams
       raise Rejected, "video_stream_missing" unless video
 
       width, height = video.values_at("width", "height")
@@ -36,7 +43,7 @@ module DepositVideos
       video_codec = codec(video)
       raise Rejected, "video_codec_unavailable" unless video_codec
 
-      { duration_ms: duration_ms, width:, height:, video_codec:, audio_codec: codec(main_stream(@audio)),
+      { duration_ms: duration_ms, width:, height:, video_codec:, audio_codec: codec(audio),
         frame_rate: fps(video["avg_frame_rate"]), container_format: @container }
     end
 

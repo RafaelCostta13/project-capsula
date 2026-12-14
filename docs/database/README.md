@@ -76,3 +76,31 @@ A migration `20261212090000` cria apenas `deposit_videos` e seus índices e cons
 
 
 A migration `20261212100000` adiciona colunas anuláveis e atualiza os CHECKs de `deposit_videos`. As referências anteriores continuam consultáveis e podem receber uma solicitação de validação. Aplique a migration e os grants antes de iniciar o worker e a versão 0.16.0 da API. Faça a operação com baixa atividade em `deposit_videos`, pois a troca dos CHECKs toma lock exclusivo. O rollback de schema exige que todas as referências estejam no estado anterior `uploaded` e descarta as colunas novas. Preserve o schema aplicado ao reverter apenas a aplicação com resultados já registrados. [RF016](../rf/RF016.md)
+
+## Processamento de vídeos RF017
+
+A migration `20261213090000` acrescenta três colunas anuláveis ao original e cria a tabela de processamento. A troca dos CHECKs de `deposit_videos` adquire lock exclusivo. Aplique `db:migrate db:operational_grants` em operação controlada com baixa atividade e atualize a API e o worker em conjunto antes de habilitar as rotas. Um original já validado pode receber classificação pelo endpoint de validação. A expiração e o resultado anterior de validação são preservados.
+
+A fila compartilha o PostgreSQL com os metadados. A solicitação usa um advisory lock transacional para conferir capacidade e gravar a referência e o job na mesma transação. A FK restritiva obriga a remover a referência de processamento antes de excluir a versão original. O rollback é permitido com a tabela de processamento vazia, restaura a regra anterior de validação e descarta as classificações DEV. Jobs de classificação legados ainda pendentes perdem sua referência e deixam de produzir efeito. Preserve o schema se houver resultados ou referências. [Schema](SCHEMA.md) · [Privilégios](POSTGRESQL_ACCESS.md)
+
+## Pré-visualização e aprovação RF018
+
+A migration `20261213100000` amplia as tabelas de vídeo e cria `deposit_video_approvals` no PostgreSQL principal. A identidade do conteúdo é preenchida por validação, processamento ou procedimento explícito de recuperação para registros sintéticos legados. A aplicação da migration e dos grants precede a atualização da API e dos workers. O rollback exige inspeção do descarte e das aprovações no banco. [Schema](SCHEMA.md) · [Privilégios](POSTGRESQL_ACCESS.md) · [Procedimento](../operations/STORAGE_DEV.md)
+
+## Parâmetros criptográficos RF019
+
+A migration `20261214090000` cria `capsule_key_parameters` vazia e instala os gatilhos de proteção da identidade. Aplique `db:migrate db:operational_grants` antes de atualizar o processo administrativo. Pause criações administrativas durante a troca de versão para que todas as novas cápsulas passem pela transação do RF019. A FK e o gatilho em `capsules` exigem locks de DDL durante a migração. O rollback estrutural exige uma tabela de parâmetros vazia. Preserve a migration em um rollback de código com dados históricos. [Schema](SCHEMA.md) · [Privilégios](POSTGRESQL_ACCESS.md)
+
+## Custódia de chaves RF020
+
+As tabelas de custódia e continuidade ficam no banco primário. O papel
+estrutural aplica a migration e os grants antes de iniciar a custódia. A
+inicialização dos HMACs exige ação explícita após a instalação dos arquivos.
+A API administrativa lê apenas a projeção de estado. [Schema](SCHEMA.md#custódia-de-chaves-rf020) · [Privilégios](POSTGRESQL_ACCESS.md#custódia-rf020)
+
+## Autoridade de nonces RF021
+
+A autoridade usa PostgreSQL separado, volume próprio e migrations aplicadas
+somente por `db:nonce_migrate`. O banco principal mantém as associações
+RF019/RF020 e a fila existente. A autoridade conserva os totais monotônicos,
+o estado global e eventos de transição. [Schema](SCHEMA.md#autoridade-de-nonces-rf021) · [Privilégios](POSTGRESQL_ACCESS.md#autoridade-de-nonces-rf021)

@@ -13,6 +13,7 @@ RSpec.describe "Cápsulas administrativas", type: :request do
   before do
     host! "localhost"
     stub_administration
+    stub_capsule_crypto
     Rails.application.reload_routes!
     travel_to(Time.utc(2026, 12, 12, 2))
   end
@@ -59,7 +60,7 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     expect(Capsule.find(capsule.fetch("id"))).to have_attributes(price_cents: Capsule::MAX_INTEGER, opening_date: Date.iso8601(future_date))
     expect(capsule.keys).to contain_exactly(*%w[id name description opening_date price_cents currency state lock_version
       created_by_admin_id created_at updated_at first_published_at last_participation_date cover publication_issues commercially_available])
-    event = AdminAuditEvent.find_by!(correlation_id: response.headers.fetch("X-Admin-Correlation-ID"))
+    event = AdminAuditEvent.find_by!(action: "capsule_created", correlation_id: response.headers.fetch("X-Admin-Correlation-ID"))
     expect(event).to have_attributes(action: "capsule_created", admin_user: actor.first, resource_id: capsule.fetch("id"))
     expect(event.field_changes).to include("price_cents" => [ nil, Capsule::MAX_INTEGER ], "state" => [ nil, "draft" ])
   end
@@ -163,6 +164,138 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     expect(response).to have_http_status(:service_unavailable)
     expect(Capsule.sole).to have_attributes(opening_date: nil, lock_version: 0)
     expect(AdminAuthContext.find_by!(purpose: "capsule_terms_update").consumed_at).to be_nil
+  end
+
+  it "consulta e exporta o JSON RF008 histórico mesmo após edição e remoção da configuração" do
+    sign_in(*actor)
+    salt = "\x00".b + "\xff".b * 31
+    allow(SecureRandom).to receive(:random_bytes).and_call_original
+    allow(SecureRandom).to receive(:random_bytes).with(32).and_return(salt)
+    capsule = create_capsule
+    expect(capsule.fetch("commercially_available")).to be false
+    url = "#{path}/#{capsule.fetch('id')}"
+    expected = { "format_version" => 1, "environment" => "DEV", "master_id" => "cápsula-test-sintética",
+      "capsule_uuid" => capsule.fetch("id"), "salt" => salt.unpack1("H*"), "crypto_version" => 1, "key_generation" => 1 }
+    expect(CapsuleKeyParameter.sole).to have_attributes(salt:, created_at: Time.current)
+
+    get "#{url}/crypto/parameters"
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq(expected)
+
+    stub_capsule_crypto(master_id: nil)
+    send_json(:patch, url, { name: "Nome atualizado", lock_version: 0 })
+    expect(response).to have_http_status(:ok)
+    get "#{url}/crypto/parameters/export"
+    expect(response).to have_http_status(:ok)
+    expect(response.media_type).to eq("application/json")
+    expect(response.headers["Content-Disposition"]).to start_with("attachment; filename=\"capsule-#{capsule.fetch('id')}-g1.json\"")
+    expect(response.headers["Cache-Control"]).to eq("no-store")
+    expect(response.body).to eq(JSON.generate(expected))
+    expect(response.body.bytesize).to be <= 4096
+
+    events = AdminAuditEvent.where(resource_id: capsule.fetch("id"), action: %w[capsule_parameters_created capsule_parameters_exported])
+    expect(events.count).to eq(2)
+    expect(events).to all(have_attributes(admin_user: actor.first, outcome: "success", field_changes: nil))
+  end
+
+  it "reverte cápsulas quando a configuração está indisponível ou ocorre uma colisão de salt" do
+    sign_in(*actor)
+    first = create_capsule
+    original = CapsuleKeyParameter.sole
+    stub_capsule_crypto(master_id: nil)
+    send_json(:post, path, { name: "Falha de configuração" })
+    expect(response).to have_http_status(:service_unavailable)
+
+    stub_capsule_crypto(master_id: "outro-rótulo-test")
+    allow(SecureRandom).to receive(:random_bytes).and_call_original
+    allow(SecureRandom).to receive(:random_bytes).with(32).and_return(original.salt)
+    send_json(:post, path, { name: "Colisão sintética" })
+    expect(response).to have_http_status(:service_unavailable)
+    expect(response.parsed_body.dig("error", "code")).to eq("capsule_parameters_unavailable")
+    expect(Capsule.sole.id).to eq(first.fetch("id"))
+    expect(CapsuleKeyParameter.sole.attributes).to eq(original.attributes)
+    failures = AdminAuditEvent.where(action: "capsule_parameters_failed")
+    expect(failures.count).to eq(2)
+    expect(failures).to all(have_attributes(admin_user: actor.first, outcome: "failure", field_changes: nil))
+    expect(failures.pluck(:resource_id).uniq.size).to eq(2)
+  end
+
+  it "registra cápsulas antigas explicitamente, preserva todos os dados e devolve o mesmo resultado na repetição" do
+    sign_in(*actor)
+    legacy = Capsule.create!(created_by_admin: actor.first, name: "Legada", price_cents: 100, currency: "BRL")
+    original = legacy.attributes
+    url = "#{path}/#{legacy.id}/crypto/parameters"
+    [ url, "#{url}/export" ].each do |endpoint|
+      get endpoint
+      expect(response).to have_http_status(:conflict)
+      expect(response.parsed_body.dig("error", "code")).to eq("capsule_parameters_missing")
+    end
+    expect(legacy.key_parameters).to be_nil
+    send_json(:post, url, {}, csrf: "ausente")
+    expect(response).to have_http_status(:forbidden)
+    send_json(:post, url, {})
+    expect(response).to have_http_status(:ok)
+    inserted = response.parsed_body
+    stub_capsule_crypto(master_id: "mudança-test")
+    send_json(:post, url, {})
+    expect(response.parsed_body).to eq(inserted)
+    expect(legacy.reload.attributes).to eq(original)
+    expect(AdminAuditEvent.where(action: "capsule_parameters_backfilled").sole).to have_attributes(resource_id: legacy.id)
+    create_capsule
+    expect(CapsuleKeyParameter.where(master_id: "mudança-test").sole.salt).not_to eq(legacy.key_parameters.salt)
+  end
+
+  it "recusa cadastro legado quando a auditoria indica histórico criptográfico" do
+    sign_in(*actor)
+    legacy = Capsule.create!(created_by_admin: actor.first, name: "Legada")
+    Administration::Audit.new.record("capsule_parameters_exported", admin: actor.first, resource: legacy)
+    send_json(:post, "#{path}/#{legacy.id}/crypto/parameters", {})
+    expect(response).to have_http_status(:conflict)
+    expect(legacy.key_parameters).to be_nil
+  end
+
+  it "recusa cadastro legado na presença de compromisso comercial" do
+    sign_in(*actor)
+    legacy = Capsule.create!(created_by_admin: actor.first, name: "Legada")
+    user = User.create!(name: "Titular sintético")
+    # Emula um compromisso legado no banco transitório da spec, que só admite rascunhos.
+    Deposit.with_connection { |db| db.execute("ALTER TABLE public.deposits DROP CONSTRAINT deposit_draft_status") }
+    Deposit.insert_all!([ { user_id: user.id, capsule_id: legacy.id, status: "paid" } ])
+
+    send_json(:post, "#{path}/#{legacy.id}/crypto/parameters", {})
+    expect(response).to have_http_status(:conflict)
+    expect(legacy.key_parameters).to be_nil
+  end
+
+  it "exige MFA e permissão nas duas leituras, resolve 404 e não monta as rotas no perfil público" do
+    endpoints = %w[parameters parameters/export].map { |suffix| "#{path}/#{SecureRandom.uuid}/crypto/#{suffix}" }
+    endpoints.each do |url|
+      get url
+      expect(response).to have_http_status(:unauthorized)
+    end
+    send_json(:post, "#{auth}/login", { email: actor.first.email, password: AdministrationData::NEW_PASSWORD })
+    expect(response).to have_http_status(:accepted)
+    endpoints.each do |url|
+      get url
+      expect(response).to have_http_status(:unauthorized)
+    end
+    sign_in(*enabled_admin(role: "identity_reader"))
+    endpoints.each do |url|
+      get url
+      expect(response).to have_http_status(:forbidden)
+    end
+    sign_in(*actor)
+    endpoints.each do |url|
+      get url
+      expect(response).to have_http_status(:not_found)
+    end
+    allow(ApiProfile).to receive(:current).and_return("public")
+    Rails.application.reload_routes!
+    expect(Rails.application.routes.routes.map { |route| route.path.spec.to_s }.grep(%r{/crypto/parameters})).to be_empty
+    endpoints.each do |url|
+      get url
+      expect(response).to have_http_status(:not_found)
+    end
   end
 
   it "nega sessão ausente, papéis antigos, exclusão e todas as rotas no perfil público" do

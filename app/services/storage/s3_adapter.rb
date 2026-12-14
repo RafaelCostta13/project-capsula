@@ -46,6 +46,26 @@ module Storage
       raise
     end
 
+    def stream(key, size, interval)
+      options = { bucket: bucket, key: key }
+      expected_range = nil
+      if interval
+        options[:range] = "bytes=#{interval.begin}-#{interval.end}"
+        expected_range = "bytes #{interval.begin}-#{interval.end}/#{size}"
+      end
+      length = (interval ? interval.size : size).to_s
+
+      execute(:get_object, retry_read: false) do
+        @client.get_object(**options) do |chunk, headers|
+          unless headers["content-length"] == length && headers["content-range"] == expected_range
+            raise Errors::IncompleteReadError
+          end
+
+          yield chunk
+        end
+      end
+    end
+
     def check_bucket
       execute(:head_bucket) do
         deadline = @configuration.connect_timeout + @configuration.read_timeout
@@ -59,6 +79,14 @@ module Storage
     def delete_temporary_video(key)
       unless @configuration.id == :temporary_videos && @configuration.dev_endpoint?
         raise Errors::ConfigurationError, "Remoção restrita aos vídeos temporários DEV/TEST"
+      end
+
+      execute(:delete_object, write: true) { @client.delete_object(bucket: bucket, key: key) }
+    end
+
+    def delete_processed_video(key)
+      unless %i[temporary_videos video_processing].include?(@configuration.id) && @configuration.dev_endpoint?
+        raise Errors::ConfigurationError, "Remoção restrita aos resultados temporários DEV/TEST"
       end
 
       execute(:delete_object, write: true) { @client.delete_object(bucket: bucket, key: key) }
@@ -90,7 +118,7 @@ module Storage
         etag: response.etag, last_modified: response.last_modified, version_id: response.version_id)
     end
 
-    def execute(operation, write: false)
+    def execute(operation, write: false, retry_read: true)
       attempts = 0
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       failure = nil
@@ -103,7 +131,7 @@ module Storage
           failure = Errors::OperationOutcomeUnknownError.new("O S3 pode ter recebido a gravação")
           raise failure, cause: nil
         end
-        if attempts < @configuration.max_attempts
+        if retry_read && attempts < @configuration.max_attempts
           sleep(0.05 * 2**(attempts - 1))
           retry
         end

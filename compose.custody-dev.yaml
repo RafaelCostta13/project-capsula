@@ -1,0 +1,49 @@
+services:
+  api-custody:
+    image: capsule-api:0.1.0-dev
+    init: true
+    profiles: [custody]
+    depends_on:
+      db:
+        condition: service_healthy
+    stop_grace_period: 35s
+    ulimits:
+      core: 0
+    environment:
+      RAILS_ENV: development
+      RAILS_LOG_LEVEL: info
+      API_PROFILE: custody
+      DB_HOST: db
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_USER: capsule_custody
+      DB_PASSWORD: "${CUSTODY_DB_PASSWORD:-}"
+      PORT: "${PORT:-3000}"
+      RAILS_MAX_THREADS: "${RAILS_MAX_THREADS:-3}"
+      ADMIN_AUTH_ALLOWED_ORIGINS: "${ADMIN_AUTH_ALLOWED_ORIGINS:-}"
+      ADMIN_AUTH_COOKIE_SECURE: "${ADMIN_AUTH_COOKIE_SECURE:-true}"
+      ADMIN_AUTH_RATE_LIMIT_HMAC_SECRET: "${ADMIN_AUTH_RATE_LIMIT_HMAC_SECRET:-}"
+      ADMIN_SESSION_TTL_SECONDS: "${ADMIN_SESSION_TTL_SECONDS:-28800}"
+      ADMIN_IDLE_TIMEOUT_SECONDS: "${ADMIN_IDLE_TIMEOUT_SECONDS:-900}"
+      CAPSULE_CRYPTO_ENVIRONMENT: DEV
+      CAPSULE_KEK_FILE: /run/secrets/capsule-kek
+      CAPSULE_KEK_ID: "${CAPSULE_KEK_ID:-}"
+      CAPSULE_KEY_IDENTITY_SECRET_FILE: /run/secrets/capsule-key-identity
+    ports:
+      - "127.0.0.1:${CUSTODY_HTTP_PORT:-3002}:${PORT:-3000}"
+    networks: [custody-http, admin-database]
+    volumes:
+      - type: bind
+        source: "${CAPSULE_KEK_FILE:-/etc/capsule/dev/capsule-kek}"
+        target: /run/secrets/capsule-kek
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${CAPSULE_KEY_IDENTITY_SECRET_FILE:-/etc/capsule/dev/capsule-key-identity}"
+        target: /run/secrets/capsule-key-identity
+        read_only: true
+        bind:
+          create_host_path: false
+
+networks:
+  custody-http:

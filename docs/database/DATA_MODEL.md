@@ -8,7 +8,9 @@ O PostgreSQL guarda identidades, associações, metadados e estados estruturados
 - **Administração.** `admin_users` possui identidade e unicidade de e-mail próprias. A identidade administrativa é independente de `users`.
 - **Cápsula coletiva.** `capsules` possui UUID permanente, administrador criador obrigatório, nome, descrição opcional em texto simples e data civil opcional. O RF011 acrescenta estado `draft`, controle de versão e preço opcional em centavos com moeda BRL explícita. O domínio administrativo acessa apenas metadados da cápsula. Alterações de data, preço ou moeda exigem reautenticação. Cada mutação é auditada na mesma transação.
 - **Depósito individual.** `deposits` liga um titular e uma cápsula coletiva por duas FKs obrigatórias e restritivas. Cada associação é permanente e admite múltiplos depósitos para o mesmo par. O rascunho contém UUID, título privado opcional, estado e timestamps.
+- **Identidade criptográfica.** `capsule_key_parameters` registra a associação histórica e imutável do UUID da cápsula ao ambiente, Master ID, salt, versão e geração. A criação administrativa grava ambos os registros na mesma transação. Cápsulas legadas podem receber os parâmetros por cadastro explícito. [Schema físico](SCHEMA.md)
 - **Vídeo temporário.** `deposit_videos` associa até uma referência privada a cada depósito. O binário fica no SeaweedFS primário. Tipo de contêiner, tamanho e prazo ficam no PostgreSQL. O estado do vídeo acompanha o upload e a análise técnica independentemente do rascunho do depósito. O PostgreSQL guarda o resultado normalizado e os metadados técnicos autorizados.
+- **Processamento de vídeo.** `deposit_video_processings` associa uma execução à versão do original. Guarda operação, perfil, estado, tentativa e metadados de resultado confirmado no primário. A substituição remove a associação antes de trocar a versão. O resultado herda o prazo original.
 
 - **Autenticação pública.** A identidade do cliente pode guardar um digest de senha e ter múltiplas sessões no PostgreSQL. Cada sessão tem digests de token e CSRF, expiração e revogação. Contadores HMAC por IP e e-mail canônico limitam tentativas sem guardar os identificadores brutos.
 - **Cadastro pendente.** O RF006 grava a identidade, 2 a 5 e-mails distintos e um WhatsApp em uma transação. A versão do cadastro e o bloqueio da identidade coordenam as correções. Uma sessão restrita autoriza consultar o próprio cadastro. Para corrigir contatos, o cliente também confirma a senha e apresenta o token CSRF e a versão atual.
@@ -52,3 +54,15 @@ O esquema conceitual orienta a implementação incremental. O desenho de tabelas
 A RN-005 é obrigatória quando houver depósitos pagos. Após o primeiro pagamento, a data de abertura fica fixa, a exclusão e a abertura antecipada ordinária são vedadas e mudanças de preço se aplicam apenas às novas compras. O RF011 opera apenas no estado rascunho.
 
 O RF012 adiciona `capsule_publications` como histórico único e imutável da primeira publicação e `capsule_covers` para identificar arquivos versionados de capa. A referência em `capsules` identifica só a capa vigente. Estado administrativo e prontidão comercial são independentes. [ADR-011](../adr/ADR-011-publicacao-e-capas.md)
+
+## Aprovação do vídeo temporário
+
+O titular é obtido pela relação permanente entre depósito e usuário. Cada `DepositVideo` vigente tem até uma `DepositVideoApproval`. A aprovação registra origem, perfil, tamanho, SHA-256, instante e UUID da versão de conteúdo que o titular confirmou. O UUID do original é o do vídeo. O UUID do resultado processado identifica o objeto de uma tentativa de processamento. A FK composta exige que essa tentativa e o vídeo sejam do mesmo contexto. Revogação e substituição removem a aprovação vigente. Para resultado processado, o descarte físico do original mantém a linha e seus metadados técnicos.
+
+## Custódia operacional
+
+Cada associação `capsule_key_parameters` admite até um registro
+`capsule_operational_keys`. O vínculo histórico fica dentro do ciphertext
+e é conferido durante a recuperação. O HMAC da chave efetiva tem índice
+único por banco. `capsule_key_custody_states` conserva a continuidade
+dos segredos com uma linha protegida e imutável.

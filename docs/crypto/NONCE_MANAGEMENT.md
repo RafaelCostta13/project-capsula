@@ -1,15 +1,61 @@
-# Proposta v1 · Nonces e recuperação após falha
+# Nonces e recuperação após falha
 
-A unicidade vale para os **bytes da chave** em todos os usos. Vídeo, mensagem, workers, processos reiniciados e retries compartilham a mesma sequência. Alterar UUID do objeto, AAD, máquina, rótulo de geração ou data não permite reutilizar um nonce. A proposta pertence ao lado que cifra (plataforma). Não requer persistência no Key Manager.
+O RF021 implementa uma autoridade PostgreSQL para reservas sintéticas em DEV
+e TEST. A unicidade abrange os **bytes da chave** em todos os usos. Vídeos,
+mensagens, processos e novas tentativas compartilham o namespace HMAC do
+RF020. A autoridade associa essa identidade ao histórico RF019, verifica a
+continuidade do segredo de identidade e mantém uma sequência por chave efetiva.
 
-**Opção candidata.** Um alocador lógico único por chave efetiva mantém contador monotônico durável, inicialmente zero. Cada reserva avança o contador atomicamente e emite o novo valor em 12 bytes unsigned big-endian (primeiro nonce termina em 01). O namespace da chave e seus totais permanecem únicos mesmo se existirem aliases. A plataforma deve impedir registros concorrentes para a mesma chave. Se não puder demonstrar a identidade do namespace, bloqueia novas cifras.
+O contador começa em zero e avança uma vez por reserva. O primeiro nonce
+termina em `01`. Os inteiros são serializados em exatamente 12 bytes
+unsigned big-endian. A transação bloqueia a linha da chave, reserva o próximo
+valor e debita simultaneamente a operação e seus blocos. O serviço entrega
+os bytes somente após a confirmação do commit. Lacunas são permitidas.
 
-1. Antes de cifrar, reservar contador e orçamento de uso em transação serializável ou operação atômica equivalente, incluindo os dois tipos de conteúdo. Confirmar durabilidade antes de entregar o valor a um único worker para uma única tentativa. Uma reserva não é um item de fila reentregável.
-2. Uma reserva cujo resultado, entrega ou execução ficou incerto é consumida. Descartar a reserva ao sofrer falha, cancelamento, queda do worker ou reinício. Uma nova tentativa que volte a cifrar sempre reserva outro valor. Lacunas são permitidas.
-3. Quando o envelope já existe, transferências, retries de gravação e réplicas copiam os mesmos bytes e conferem o digest. Se a publicação do primeiro resultado estiver incerta, reconciliar a identidade do objeto antes de publicar outra versão.
-4. O estado autorizado (maior reserva e orçamento acumulado) precisa sobreviver **fora do domínio de rollback do PostgreSQL**, com durabilidade confirmada e exclusão de escritores obsoletos. Após PITR, restauração de backup, failover ou clone, suspender a cifra e invalidar workers antigos. Só retomar com um único escritor autorizado e prova de que os totais incluem todas as reservas de todos os escritores, inclusive as nunca publicadas.
-5. Se a prova se perdeu, manter a chave histórica somente para leitura. Reiniciar a sequência, varrer envelopes sobreviventes ou usar a data da restauração perderia reservas posteriores ao snapshot. Uma nova chave efetivamente independente exigiria procedimento aprovado. O desenho físico dessa autoridade e o mecanismo de exclusão dos escritores ficam para aprovação e teste de falhas.
+## Política candidata v1
 
-**Orçamento candidato para avaliação de PD-09.** Por chave, limitar reservas a 2^24 e o total a 2^32 blocos autenticados de 16 bytes, contando por reserva ceil(N/16) + 4 blocos de AAD + 1 bloco de comprimentos. Limitar cada plaintext a 2^30 bytes. Debitar antes da cifra, mesmo se a operação falhar. Recusar reservas se qualquer teto for excedido, se o tamanho real divergir do reservado ou se os totais estiverem incertos. Os valores dão margem abaixo dos limites da primitiva e permitem contabilizar mensagens curtas e vídeos grandes no mesmo orçamento. São hipóteses de dimensionamento, não limites comerciais ratificados. Antes da aprovação, avaliar volume real, risco agregado de falsificação, controle das tentativas de autenticação inválida e comportamento no esgotamento.
+| Limite | Valor |
+| --- | ---: |
+| Reservas por chave | 67.108.864 (2^26) |
+| Blocos de 16 bytes | 35.184.372.088.832 (2^45, 512 TiB) |
+| Plaintext por operação sintética | 1 a 1.073.741.824 bytes |
+| Nonce, AAD v1 e tag | 12, 55 e 16 bytes |
 
-**Alternativas.** IV aleatório de 96 bits por CSPRNG tem probabilidade de colisão aproximadamente q(q−1)/2^97 para q pequeno em relação a 2^48. Sorteio sozinho não prova unicidade. Um índice de unicidade com rejeição precisaria reter também as reservas perdidas durante rollback. Prefixo por worker e contador local reduz contenção, mas exige atribuição permanente de prefixos e proteção contra clones. A sequência coordenada simplifica a demonstração de unicidade ao custo de disponibilidade quando a autoridade está inacessível. Nenhuma dessas estratégias foi implementada.
+Cada operação debita `ceil(plaintext/16) + 5` blocos. Quatro blocos
+correspondem ao AAD e um aos comprimentos. A maior proporção entre operações
+e blocos determina os níveis normal, warning a partir de 70% e critical a
+partir de 90%. O estado exhausted indica que o orçamento restante comporta
+zero novas reservas. A última operação que couber pode chegar exatamente ao
+limite. Uma recusa preserva os totais. Os percentuais inteiros da consulta
+são informativos. A aceitação usa somente os limites inteiros reais.
+
+| Cenário | Reservas mínimas | Vídeos (uma cópia) | Blocos dos vídeos | Duas cópias |
+| --- | ---: | ---: | ---: | ---: |
+| 5 milhões de vídeos e 5 milhões de mensagens | 10.000.000 | 200 TB | 12.500.025.000.000 | 400 TB |
+| 10 milhões de vídeos e 10 milhões de mensagens | 20.000.000 | 400 TB | 25.000.050.000.000 | 800 TB |
+
+Um vídeo de 40.000.000 bytes debita 2.500.005 blocos. A tabela exclui o
+conteúdo das mensagens, novas tentativas e sobrecarga do storage. A política
+comercial futura deve alertar a partir de 70%, restringir novas vendas a
+partir de 90% e considerar compromissos assumidos, mensagens e retries.
+Esses cenários servem ao dimensionamento e a compra de depósitos
+permanece desabilitada.
+
+## Reserva na execução criptográfica
+
+No RF022, a tentativa sintética usa a reserva imediatamente após o commit, com o tamanho exato reservado.
+Falha, timeout de commit, cancelamento ou queda de processo deixam a tentativa
+incerta ou consumida. Descarte o valor e, após reconciliar a autoridade,
+reserve outro nonce caso volte a cifrar. A reserva em memória deve ser
+descartada ao suspender a infraestrutura. A fila transportará apenas a
+referência da tarefa, sem o nonce retornado.
+
+Transferir, replicar, ler, restaurar o mesmo envelope ou conferir seu digest
+preserva os bytes e consome zero novas reservas. Se a gravação ficar incerta,
+reconcilie o resultado antes de publicar outra versão. Uma nova execução
+de AES-GCM sempre exige uma nova reserva.
+
+A produção depende da análise de volume autenticado, tentativas inválidas,
+risco agregado, duração da chave, durabilidade física e fencing. A
+continuidade precisa de prova conjunta do estado histórico em toda retomada.
+[SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final) · [Procedimento DEV](../operations/NONCE_AUTHORITY_DEV.md)

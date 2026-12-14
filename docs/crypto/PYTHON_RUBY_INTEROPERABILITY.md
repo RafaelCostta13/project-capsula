@@ -88,15 +88,21 @@ O workflow de interoperabilidade pode ser disparado manualmente e também
 por alterações nos contratos, código relacionado, fixtures e verificadores.
 [Workflow](../../.github/workflows/interop.yml) · [Resultado da entrega](../rf/RF010.md)
 
-## Referência para a futura Capsule API
+## Referência para a Capsule API
 
 Use o contrato v1, a especificação do envelope e do AAD, o JSON RF008,
 os vetores RF002 e RF010 e seus cenários negativos como referências
-reproduzíveis. Os verificadores são código de laboratório. Na futura
-integração Rails, a API deverá receber somente a Capsule Key, validar a
-associação à cápsula, preservar os parâmetros históricos e liberar o
-conteúdo somente após autenticação e autorização. O cofre e o transporte
+reproduzíveis. Os verificadores são código de laboratório. Na integração Rails, a API recebe somente a Capsule Key, valida sua
+associação à cápsula e preserva os parâmetros históricos. A abertura
+futura depende de autenticação e autorização. O cofre e o transporte
 dependem de PD-08. A gestão de nonces e os limites por chave dependem de
 PD-09. PD-21 permanece aberto para recuperação de desastre. Os resultados
 deste RF evidenciam compatibilidade do perfil de desenvolvimento.
 [Pendências do projeto](../project/PENDING_DECISIONS.md) · [Regras de acesso](../project/BUSINESS_RULES.md)
+
+O RF022 reproduz os bytes esperados das fixtures RF002 e RF010 no codec
+Rails. A jornada de DEV verifica os envelopes emitidos pelo Ruby no
+Python com AESGCM, recompõe AAD e nonce independentemente e confere a
+igualdade do SHA-256. O núcleo oficial do Capsule Key Manager também
+autentica os dois envelopes. O verificador Ruby autentica os vetores de origem
+Python. A execução normal do Rails usa Ruby/OpenSSL. [RF022](../rf/RF022.md)

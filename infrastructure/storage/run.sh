@@ -32,6 +32,45 @@ if [ -n "${CAPSULE_OBJECT_BUCKET:-}" ]; then
       exit 1
     fi
   fi
+  : "${CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID:=}"
+  : "${CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY:=}"
+  if [ -n "$CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID$CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY" ]; then
+    if [ -z "$CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID" ] || [ -z "$CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY" ] ||
+      [ "$CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID" = "$AWS_ACCESS_KEY_ID" ] ||
+      [ "$CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY" = "$AWS_SECRET_ACCESS_KEY" ] ||
+      [ "$CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID" = "$CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID" ] ||
+      [ "$CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY" = "$CAPSULE_TEMPORARY_VIDEO_SECRET_ACCESS_KEY" ] ||
+      [ "$CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID" = "$CAPSULE_VIDEO_VALIDATION_ACCESS_KEY_ID" ] ||
+      [ "$CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY" = "$CAPSULE_VIDEO_VALIDATION_SECRET_ACCESS_KEY" ]; then
+      echo "Configure credenciais independentes para processamento de vídeos" >&2
+      exit 1
+    fi
+  fi
+  export CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY
+  : "${CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID:=}"
+  : "${CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY:=}"
+  if [ -n "$CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID$CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY" ]; then
+    if [ -z "$CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID" ] || [ -z "$CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY" ]; then
+      echo "Configure as duas credenciais de leitura RF022" >&2
+      exit 1
+    fi
+    for access_key in "$AWS_ACCESS_KEY_ID" "$CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID" \
+      "$CAPSULE_VIDEO_VALIDATION_ACCESS_KEY_ID" "$CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID"; do
+      if [ "$CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID" = "$access_key" ]; then
+        echo "Configure uma identidade S3 independente para RF022" >&2
+        exit 1
+      fi
+    done
+    for secret_key in "$AWS_SECRET_ACCESS_KEY" "$CAPSULE_TEMPORARY_VIDEO_SECRET_ACCESS_KEY" \
+      "$CAPSULE_VIDEO_VALIDATION_SECRET_ACCESS_KEY" "$CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY"; do
+      if [ "$CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY" = "$secret_key" ]; then
+        echo "Configure uma senha S3 independente para RF022" >&2
+        exit 1
+      fi
+    done
+    unset access_key secret_key
+  fi
+  export CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY
   umask 077
   config_dir=$(mktemp -d)
   export CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID CAPSULE_TEMPORARY_VIDEO_SECRET_ACCESS_KEY
@@ -48,10 +87,22 @@ if [ -n "${CAPSULE_OBJECT_BUCKET:-}" ]; then
       name: "dev-video-validation",
       credentials: [{accessKey: env.CAPSULE_VIDEO_VALIDATION_ACCESS_KEY_ID, secretKey: env.CAPSULE_VIDEO_VALIDATION_SECRET_ACCESS_KEY}],
       actions: ["Read:capsule-dev-temporary-videos"]
+    }] end
+    | if env.CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID == "" then . else .identities += [{
+      name: "dev-video-processing",
+      credentials: [{accessKey: env.CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID, secretKey: env.CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY}],
+      actions: ["Read:capsule-dev-temporary-videos/temporary/processed-videos/*", "Write:capsule-dev-temporary-videos/temporary/processed-videos/*"]
+    }] end
+    | if env.CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID == "" then . else .identities += [{
+      name: "dev-video-encryption",
+      credentials: [{accessKey: env.CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID, secretKey: env.CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY}],
+      actions: ["Read:capsule-dev-temporary-videos/temporary/videos/*", "Read:capsule-dev-temporary-videos/temporary/processed-videos/*"]
     }] end' > "$config_dir/s3.json"
   set -- "-s3.config=$config_dir/s3.json"
   unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID CAPSULE_TEMPORARY_VIDEO_SECRET_ACCESS_KEY
   unset CAPSULE_VIDEO_VALIDATION_ACCESS_KEY_ID CAPSULE_VIDEO_VALIDATION_SECRET_ACCESS_KEY
+  unset CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY
+  unset CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY
 fi
 
 # Somente o S3 é acessível por outros containers. Master, filer e volume

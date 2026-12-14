@@ -156,6 +156,8 @@ services:
       WORKER_DB_PASSWORD: "${WORKER_DB_PASSWORD:-}"
       MIGRATION_DB_PASSWORD: "${MIGRATION_DB_PASSWORD:-}"
       PROVISION_DB_PASSWORD: "${PROVISION_DB_PASSWORD:-}"
+      CUSTODY_DB_PASSWORD: "${CUSTODY_DB_PASSWORD:-}"
+      CRYPTO_DB_PASSWORD: "${CRYPTO_DB_PASSWORD:-}"
     volumes:
       - ./db/init-dev-role.sh:/bootstrap-roles.sh:ro
     entrypoint: ["bash", "/bootstrap-roles.sh"]

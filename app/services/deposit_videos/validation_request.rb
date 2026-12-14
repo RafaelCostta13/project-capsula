@@ -33,7 +33,11 @@ module DepositVideos
     end
 
     def request
-      raise Conflict if %w[validated rejected].include?(@video.status) || pending?
+      raise Conflict unless @video.original_storage_status == "available"
+      raise Conflict if @video.status == "rejected" || pending?
+      if @video.status == "validated" && @video.video_profile.present?
+        raise Conflict unless @video.compatibility_status == "compatible" && @video.content_sha256.nil?
+      end
       raise Conflict if @video.validation_requested_at && @video.validation_requested_at > 60.seconds.ago
 
       if @video.status == "validating"
@@ -59,7 +63,9 @@ module DepositVideos
       end
       true
     rescue Unavailable, SolidQueue::Job::EnqueueError, ActiveRecord::ActiveRecordError
-      @video.update!(validation_job_id: nil, validation_error_code: "validation_enqueue_failed")
+      changes = { validation_job_id: nil }
+      changes[:validation_error_code] = "validation_enqueue_failed" unless @video.status == "validated"
+      @video.update!(changes)
       Rails.logger.warn("deposit_video_validation video_id=#{@video.id} code=validation_enqueue_failed")
       false
     end

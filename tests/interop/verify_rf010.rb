@@ -186,17 +186,19 @@ module RF010
   end
 end
 
-begin
-  RF010.run(ARGV)
-rescue RF010::Rejection => e
-  # Razões fixas, sem ecoar dados da solicitação ou resultados parciais.
-  if ARGV.empty?
-    warn "RF010: falha (#{e.message})"
-  else
-    puts JSON.generate(status: e.message)
+if $PROGRAM_NAME == __FILE__
+  begin
+    RF010.run(ARGV)
+  rescue RF010::Rejection => e
+    # Razões fixas, sem ecoar dados da solicitação ou resultados parciais.
+    if ARGV.empty?
+      warn "RF010: falha (#{e.message})"
+    else
+      puts JSON.generate(status: e.message)
+    end
+    exit 1
+  rescue StandardError
+    warn "RF010: entrada inválida ou falha interna de verificação"
+    exit 2
   end
-  exit 1
-rescue StandardError
-  warn "RF010: entrada inválida ou falha interna de verificação"
-  exit 2
 end
