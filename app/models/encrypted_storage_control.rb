@@ -1,0 +1,2 @@
+class EncryptedStorageControl < ApplicationRecord
+end

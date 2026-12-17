@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_130000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -429,10 +429,128 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["capsule_id"], name: "index_deposits_on_capsule_id"
+    t.index ["id", "capsule_id"], name: "index_deposits_on_id_and_capsule_id", unique: true
     t.index ["user_id", "capsule_id", "created_at", "id"], name: "index_deposits_on_user_id_and_capsule_id_and_created_at_and_id"
     t.index ["user_id", "created_at", "id"], name: "index_deposits_on_user_id_and_created_at_and_id"
     t.check_constraint "NOT uuid_extract_version(id) IS DISTINCT FROM 4", name: "deposit_uuid_v4"
     t.check_constraint "status::text = 'draft'::text", name: "deposit_draft_status"
+  end
+
+  create_table "encrypted_object_replicas", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "encrypted_object_id", null: false
+    t.string "storage_role", null: false
+    t.string "storage_key_prefix", null: false
+    t.uuid "selected_transfer_id"
+    t.string "state", default: "pending", null: false
+    t.integer "transfer_attempts", default: 0, null: false
+    t.bigint "verified_size"
+    t.binary "verified_sha256"
+    t.datetime "verified_at"
+    t.datetime "last_attempt_at"
+    t.string "last_error_code"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "health_state", default: "verification_pending", null: false
+    t.string "conclusive_state"
+    t.datetime "last_existence_check_at"
+    t.datetime "last_integrity_check_at"
+    t.datetime "last_successful_integrity_check_at"
+    t.datetime "next_existence_check_at"
+    t.datetime "next_integrity_check_at"
+    t.datetime "repair_due_at"
+    t.datetime "dispatch_until"
+    t.uuid "work_token"
+    t.string "work_kind"
+    t.datetime "work_until"
+    t.bigint "observed_size"
+    t.binary "observed_sha256"
+    t.integer "check_failures", default: 0, null: false
+    t.integer "repair_attempts", default: 0, null: false
+    t.string "integrity_error_code"
+    t.index ["encrypted_object_id", "storage_role"], name: "idx_on_encrypted_object_id_storage_role_15db5485d7", unique: true
+    t.index ["next_existence_check_at", "id"], name: "idx_on_next_existence_check_at_id_51db33e44f", where: "(next_existence_check_at IS NOT NULL)"
+    t.index ["next_integrity_check_at", "id"], name: "idx_on_next_integrity_check_at_id_0f1ff2c546", where: "(next_integrity_check_at IS NOT NULL)"
+    t.index ["repair_due_at", "id"], name: "index_encrypted_object_replicas_on_repair_due_at_and_id", where: "(repair_due_at IS NOT NULL)"
+    t.index ["storage_role", "storage_key_prefix"], name: "idx_on_storage_role_storage_key_prefix_e798ecc27c", unique: true
+    t.check_constraint "(health_state::text = ANY (ARRAY['verification_pending'::character varying, 'healthy'::character varying, 'missing'::character varying, 'corrupted'::character varying, 'unavailable'::character varying]::text[])) AND (conclusive_state::text = ANY (ARRAY['healthy'::character varying, 'missing'::character varying, 'corrupted'::character varying]::text[]))", name: "encrypted_replica_health"
+    t.check_constraint "(state::text = 'verified'::text) = (selected_transfer_id IS NOT NULL AND verified_at IS NOT NULL AND verified_size IS NOT NULL AND verified_sha256 IS NOT NULL)", name: "encrypted_replica_verification"
+    t.check_constraint "(work_token IS NULL AND work_kind IS NULL AND work_until IS NULL OR work_token IS NOT NULL AND work_until IS NOT NULL AND work_kind IS NOT NULL AND (work_kind::text = ANY (ARRAY['existence'::character varying, 'integrity'::character varying, 'repair'::character varying]::text[]))) AND check_failures >= 0 AND repair_attempts >= 0 AND repair_attempts <= 3 AND observed_size >= 0 AND octet_length(observed_sha256) = 32", name: "encrypted_replica_work"
+    t.check_constraint "state::text = ANY (ARRAY['pending'::character varying, 'transferring'::character varying, 'verified'::character varying, 'failed'::character varying, 'inconsistent'::character varying]::text[])", name: "encrypted_replica_state"
+    t.check_constraint "storage_role::text = ANY (ARRAY['primary'::character varying, 'secondary'::character varying]::text[])", name: "encrypted_replica_role"
+    t.check_constraint "transfer_attempts >= 0 AND verified_size >= 0 AND octet_length(verified_sha256) = 32", name: "encrypted_replica_measurements"
+  end
+
+  create_table "encrypted_object_transfers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "encrypted_object_replica_id", null: false
+    t.datetime "created_at", null: false
+    t.uuid "replaces_transfer_id"
+    t.string "replaced_health_state"
+    t.bigint "replaced_observed_size"
+    t.binary "replaced_observed_sha256"
+    t.index ["encrypted_object_replica_id", "id"], name: "encrypted_transfers_by_replica", unique: true
+    t.index ["encrypted_object_replica_id", "replaces_transfer_id", "created_at"], name: "encrypted_repair_candidates", where: "(replaces_transfer_id IS NOT NULL)"
+  end
+
+  create_table "encrypted_objects", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "capsule_id", null: false
+    t.uuid "deposit_id", null: false
+    t.uuid "owner_id", null: false
+    t.uuid "object_uuid", null: false
+    t.uuid "attempt_uuid", null: false
+    t.string "purpose", null: false
+    t.integer "envelope_version", null: false
+    t.integer "crypto_version", null: false
+    t.integer "key_generation", null: false
+    t.bigint "plaintext_size", null: false
+    t.bigint "envelope_size", null: false
+    t.binary "envelope_sha256", null: false
+    t.uuid "approval_id"
+    t.jsonb "approved_content"
+    t.string "state", default: "pending_storage", null: false
+    t.datetime "redundancy_verified_at"
+    t.datetime "invalidated_at"
+    t.uuid "execution_token"
+    t.datetime "recover_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["attempt_uuid"], name: "index_encrypted_objects_on_attempt_uuid", unique: true
+    t.index ["deposit_id", "object_uuid"], name: "one_preserved_message_per_revision", unique: true, where: "(((state)::text = 'redundant_verified'::text) AND ((purpose)::text = 'message'::text))"
+    t.index ["deposit_id", "purpose"], name: "one_preserved_video_per_deposit", unique: true, where: "(((state)::text = 'redundant_verified'::text) AND ((purpose)::text = 'video'::text))"
+    t.index ["recover_at"], name: "index_encrypted_objects_on_recover_at", where: "(recover_at IS NOT NULL)"
+    t.check_constraint "(state::text <> 'redundant_verified'::text OR redundancy_verified_at IS NOT NULL) AND (state::text = 'superseded'::text) = (invalidated_at IS NOT NULL) AND (execution_token IS NULL OR recover_at IS NOT NULL)", name: "encrypted_object_state_metadata"
+    t.check_constraint "envelope_version = 1 AND crypto_version = 1 AND key_generation = 1", name: "encrypted_object_versions"
+    t.check_constraint "octet_length(envelope_sha256) = 32", name: "encrypted_object_digest"
+    t.check_constraint "plaintext_size >= 1 AND plaintext_size <= 1073741824 AND envelope_size = (plaintext_size + 83)", name: "encrypted_object_sizes"
+    t.check_constraint "purpose::text = 'video'::text AND approval_id IS NOT NULL AND approved_content IS NOT NULL OR purpose::text = 'message'::text AND approval_id IS NULL AND approved_content IS NULL", name: "encrypted_object_purpose"
+    t.check_constraint "state::text = ANY (ARRAY['pending_storage'::character varying, 'replicating'::character varying, 'redundant_verified'::character varying, 'storage_failed'::character varying, 'superseded'::character varying]::text[])", name: "encrypted_object_state"
+  end
+
+  create_table "encrypted_storage_controls", id: :string, force: :cascade do |t|
+    t.datetime "retry_at"
+    t.datetime "last_success_at"
+    t.datetime "last_failure_at"
+    t.datetime "last_scheduler_at"
+    t.datetime "collected_at"
+    t.jsonb "indicators"
+    t.check_constraint "id::text = ANY (ARRAY['primary'::character varying, 'secondary'::character varying, 'scheduler'::character varying]::text[])", name: "encrypted_storage_control_id"
+  end
+
+  create_table "encrypted_storage_incidents", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "encrypted_object_id"
+    t.string "storage_role"
+    t.string "category", null: false
+    t.string "severity", null: false
+    t.string "state", default: "open", null: false
+    t.datetime "first_seen_at", null: false
+    t.datetime "last_seen_at", null: false
+    t.integer "occurrences", default: 1, null: false
+    t.string "error_code", null: false
+    t.datetime "resolved_at"
+    t.index "category, COALESCE((encrypted_object_id)::text, ''::text), COALESCE(storage_role, ''::character varying)", name: "one_active_encrypted_storage_incident", unique: true, where: "((state)::text = 'open'::text)"
+    t.index ["last_seen_at", "id"], name: "index_encrypted_storage_incidents_on_last_seen_at_and_id", order: :desc
+    t.index ["state", "last_seen_at", "id"], name: "idx_on_state_last_seen_at_id_ce5d787fd4", order: { last_seen_at: :desc, id: :desc }
+    t.check_constraint "(severity::text = ANY (ARRAY['warning'::character varying, 'high'::character varying, 'critical'::character varying]::text[])) AND (storage_role::text = ANY (ARRAY['primary'::character varying, 'secondary'::character varying]::text[]))", name: "encrypted_incident_scope"
+    t.check_constraint "(state::text = ANY (ARRAY['open'::character varying, 'resolved'::character varying]::text[])) AND (state::text = 'resolved'::text) = (resolved_at IS NOT NULL) AND occurrences > 0", name: "encrypted_incident_state"
   end
 
   create_table "password_recovery_notifications", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -745,6 +863,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
   add_foreign_key "deposit_videos", "deposits", on_delete: :restrict
   add_foreign_key "deposits", "capsules", on_delete: :restrict
   add_foreign_key "deposits", "users", on_delete: :restrict
+  add_foreign_key "encrypted_object_replicas", "encrypted_object_transfers", column: ["id", "selected_transfer_id"], primary_key: ["encrypted_object_replica_id", "id"], name: "encrypted_replica_selected_transfer", on_delete: :restrict
+  add_foreign_key "encrypted_object_replicas", "encrypted_objects", on_delete: :restrict
+  add_foreign_key "encrypted_object_transfers", "encrypted_object_replicas", on_delete: :restrict
+  add_foreign_key "encrypted_objects", "capsules", on_delete: :restrict
+  add_foreign_key "encrypted_objects", "deposits", column: ["deposit_id", "capsule_id"], primary_key: ["id", "capsule_id"], on_delete: :restrict
+  add_foreign_key "encrypted_object_transfers", "encrypted_object_transfers", column: ["encrypted_object_replica_id", "replaces_transfer_id"], primary_key: ["encrypted_object_replica_id", "id"], name: "encrypted_repair_previous_transfer", on_delete: :restrict
+  add_foreign_key "encrypted_storage_incidents", "encrypted_objects", on_delete: :restrict
   add_foreign_key "password_recovery_notifications", "password_recovery_requests", column: ["user_id", "recovery_request_id", "purpose"], primary_key: ["user_id", "id", "kind"], name: "fk_recovery_notice_request", on_delete: :cascade
   add_foreign_key "password_recovery_notifications", "user_emails", column: ["user_id", "user_email_id"], primary_key: ["user_id", "id"], name: "fk_recovery_notice_contact", on_delete: :cascade
   add_foreign_key "password_recovery_requests", "user_emails", column: ["user_id", "anchor_email_id"], primary_key: ["user_id", "id"], name: "fk_recovery_anchor_owner", on_delete: :cascade
@@ -838,5 +963,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_100000) do
   execute "CREATE TRIGGER protect_capsule_operational_keys BEFORE DELETE OR UPDATE OR TRUNCATE ON public.capsule_operational_keys FOR EACH STATEMENT EXECUTE FUNCTION reject_capsule_identity_change()"
   execute "CREATE TRIGGER protect_capsule_parameters BEFORE DELETE OR UPDATE OR TRUNCATE ON public.capsule_key_parameters FOR EACH STATEMENT EXECUTE FUNCTION reject_capsule_identity_change()"
   execute "CREATE TRIGGER protect_capsule_uuid AFTER UPDATE ON public.capsules FOR EACH ROW WHEN ((old.id IS DISTINCT FROM new.id)) EXECUTE FUNCTION reject_capsule_identity_change()"
+
+
+  execute Rails.root.join("db/encrypted-object-constraints.sql").read
+  execute Rails.root.join("db/encrypted-integrity-constraints.sql").read
+  execute "INSERT INTO encrypted_storage_controls(id) VALUES ('primary'), ('secondary'), ('scheduler')"
 
 end

@@ -60,3 +60,11 @@ encerrar processos antigos e descartar reservas em memória. A exclusão
 durável de escritores obsoletos continua em RT-044. Logs registram
 códigos fixos e a finalidade, e o verificador descarta o plaintext.
 [Operação DEV](../operations/CRYPTO_WORKER_DEV.md)
+
+## Fronteira de preservação sintética
+
+O perfil de replicação lê ciphertext no primário e grava e lê ciphertext no secundário. A autorização de objeto se limita ao bucket privado de preservação. O perfil usa `capsule_storage`, sem montagens de custódia ou acesso à rede da autoridade de nonces. A confirmação exige tamanho e digest obtidos por leituras reais nos dois destinos e revalidação da aprovação sob lock. As localizações selecionadas e a identidade do envelope são imutáveis no catálogo. Os testes cobrem material sintético e a homologação de proteção física permanece em RT-048. [Privilégios](../database/POSTGRESQL_ACCESS.md) · [Procedimento](../operations/ENCRYPTED_STORAGE_DEV.md)
+
+## Fronteira de integridade e recuperação sintética
+
+A referência confiável é o digest imutável do catálogo RF023. O papel `capsule_integrity` acessa metadados indispensáveis, suas duas filas e a saúde operacional. As identidades de storage leem envelopes e gravam exclusivamente candidatos corretivos no subdiretório `repair`. Custódia, plaintext, autoridade de nonces e exclusão ficam fora dessa fronteira. O SHA-256 depende da confiabilidade do catálogo. A homologação física e coordenação de exclusão definitiva permanecem pendentes. [Operação e permissões](../operations/ENCRYPTED_INTEGRITY_DEV.md)

@@ -11,10 +11,14 @@ module Storage
       @client = client
     end
 
-    def put(key, body, size, content_type)
+    def put(key, body, size, content_type, create_only: false)
       execute(:put_object, write: true) do
-        response = @client.put_object(bucket: bucket, key: key, body: body,
-          content_type: content_type, content_length: size)
+        condition = create_only ? { if_none_match: "*" } : {}
+        # SigV4 reopens File#path, which identifies the directory of an anonymous tempfile.
+        # IO shares the descriptor and keeps signing and transfer on the same bytes.
+        stream = IO.new(body.fileno, "rb", autoclose: false) if @configuration.encrypted_transfer? && body.is_a?(File)
+        response = @client.put_object(bucket: bucket, key: key, body: stream || body,
+          content_type: content_type, content_length: size, **condition)
         Results::ObjectInfo.new(key: key, size: size, content_type: content_type,
           etag: response.etag, last_modified: nil, version_id: response.version_id)
       end
@@ -23,7 +27,7 @@ module Storage
     def head(key)
       execute(:head_object) { object_info(key, @client.head_object(bucket: bucket, key: key)) }
     rescue Errors::ObjectNotFoundError
-      check_bucket
+      check_bucket unless @configuration.encrypted_transfer?
       raise
     end
 
@@ -42,7 +46,9 @@ module Storage
         object_info(key, response)
       end
     rescue Errors::ObjectNotFoundError
-      check_bucket
+      # A scoped encrypted identity gets an explicit NoSuchKey from GET.
+      # It has no permission to probe or browse the bucket root.
+      check_bucket unless @configuration.encrypted_transfer?
       raise
     end
 
@@ -177,10 +183,14 @@ module Storage
         Errors::StorageUnavailableError
       when operation == :head_bucket && status == 404
         Errors::BucketNotFoundError
+      when operation == :put_object && status == 412
+        Errors::ObjectAlreadyExistsError
       when operation == :create_bucket && status == 409
         Errors::BucketConflictError
       when error.code == "NoSuchBucket"
         Errors::BucketUnavailableError
+      when operation == :get_object && status == 404 && @configuration.encrypted_transfer?
+        error.code == "NoSuchKey" ? Errors::ObjectNotFoundError : Errors::BucketUnavailableError
       when %i[head_object get_object].include?(operation) && status == 404
         Errors::ObjectNotFoundError
       else

@@ -348,3 +348,26 @@ e estado obrigatório. O instante de início do servidor fica associado a
 cada ativação. `events` registra inicialização, transição global, mudança
 de nível e a primeira recusa de orçamento de cada cápsula. A tabela cresce
 pelas transições e inicializações. A reversão estrutural é irreversível.
+
+## Catálogo de preservação RF023
+
+As três tabelas usam PK UUID com default `gen_random_uuid()` e timestamps UTC sem default. A migration `20261214120000` cria o índice único de `deposits(id, capsule_id)` para a FK composta.
+
+| Tabela | Campos e invariantes |
+| --- | --- |
+| `encrypted_objects` | UUIDs de cápsula, depósito, titular, revisão e tentativa obrigatórios, com tentativa única. Finalidade controlada, versões inteiras v1, tamanho em bigint e SHA-256 de 32 bytes em bytea. O envelope tem 83 bytes além do plaintext. FK para cápsula e FK composta para depósito e cápsula, ambas restritivas. Para vídeo, a aprovação UUID e o snapshot JSONB com revisão, origem, chave, tamanho e digest históricos são obrigatórios. Mensagem, neste RF, usa UUID de revisão sintética. O histórico da aprovação permanece consultável após sua remoção pelo RF018. |
+| `encrypted_object_replicas` | Envelope, papel e prefixo obrigatórios. Unicidade por envelope e papel e por papel e prefixo. Contador de execução começa em zero. Tamanho bigint, SHA-256 bytea de 32 bytes, instantes de última execução e verificação, candidato verificado e código de erro são opcionais. A FK composta garante que o candidato selecionado pertence à própria cópia. |
+| `encrypted_object_transfers` | Réplica obrigatória com FK restritiva e instante de criação. O UUID persistido identifica a localização S3 do PUT e permite recuperar resultados incertos. |
+
+O índice de `recover_at` torna a recuperação por lote indexada. Índices parciais garantem uma seleção de vídeo por depósito e uma de mensagem por UUID de revisão e depósito. Triggers protegem os dados históricos e impedem transição para `redundant_verified` sem duas linhas verificadas com o digest e tamanho esperados. RLS permite ao papel criptográfico atualizar apenas a réplica primária e criar apenas candidatos primários. O papel de replicação pode criar candidatos secundários. Funções, triggers e políticas fazem parte do carregamento de `db/schema.rb`. [SQL](../../db/encrypted-object-constraints.sql)
+
+### Integridade e recuperação RF024
+
+| Estrutura | Campos e garantias |
+| --- | --- |
+| `encrypted_object_replicas` | `health_state` obrigatório com default `verification_pending`. `conclusive_state` é opcional. O modelo guarda as últimas e próximas verificações, última verificação integral bem-sucedida, tamanho observado bigint e SHA-256 observado bytea. Campos opcionais de despacho, lease, token UUID, tipo de execução, recuperação vencida e erro sanitizado. Contadores inteiros com default zero. Índices parciais por vencimento e UUID. |
+| `encrypted_object_transfers` | Candidatos corretivos registram `replaces_transfer_id` UUID e a última observação conclusiva da seleção afetada. A FK composta exige que o candidato substituído exista na mesma réplica. O índice parcial atende a reconciliação por réplica, localização anterior e criação. |
+| `encrypted_storage_incidents` | UUID, associação opcional ao envelope com FK restritiva, papel opcional do storage, categoria, gravidade, estado, primeira e última ocorrência, quantidade, código sanitizado e resolução opcional. Índice único parcial deduplica incidentes abertos. Índices descendentes sustentam a paginação por data e UUID. |
+| `encrypted_storage_controls` | PK textual limitada a `primary`, `secondary` ou `scheduler`. Guarda timestamps de observação, retomada, execução e coleta, e o snapshot operacional em JSONB. |
+
+O trigger de réplica protege a identidade e só aceita nova seleção verificada quando o candidato pertence à mesma réplica, referencia a seleção imediatamente anterior e o envelope preservado corresponde ao tamanho e digest confiáveis. A seleção corretiva exige uma lease de reparo vigente. O trabalho de rede acontece fora da transação. [Operação RF024](../operations/ENCRYPTED_INTEGRITY_DEV.md)

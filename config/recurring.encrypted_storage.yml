@@ -1,0 +1,6 @@
+development: &local
+  recover_encrypted_storage:
+    class: EncryptedObjectRecoveryJob
+    queue: encrypted_replication
+    schedule: every minute
+test: *local

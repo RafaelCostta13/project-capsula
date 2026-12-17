@@ -104,3 +104,7 @@ A autoridade usa PostgreSQL separado, volume próprio e migrations aplicadas
 somente por `db:nonce_migrate`. O banco principal mantém as associações
 RF019/RF020 e a fila existente. A autoridade conserva os totais monotônicos,
 o estado global e eventos de transição. [Schema](SCHEMA.md#autoridade-de-nonces-rf021) · [Privilégios](POSTGRESQL_ACCESS.md#autoridade-de-nonces-rf021)
+
+O RF023 usa o PostgreSQL principal para `encrypted_objects`, `encrypted_object_replicas` e `encrypted_object_transfers`. A migration deve ser aplicada pelo perfil estrutural antes do início do worker. Catálogo e Solid Queue compartilham a transação de enfileiramento inicial. [Estrutura](SCHEMA.md) · [Privilégios](POSTGRESQL_ACCESS.md)
+
+A migration `20261214130000` adiciona a dimensão de saúde ao catálogo RF023 e as tabelas de incidentes e controle do agendamento. Solid Queue permanece no banco primário. O rollback é permitido antes de registrar incidentes ou candidatos corretivos. [Modelo](SCHEMA.md#integridade-e-recuperação-rf024) · [Grants](POSTGRESQL_ACCESS.md#integridade-e-reparo-em-dev-e-test)

@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.24.0] — 2026-12-14
+
+- Agendamento limitado de HEAD e SHA-256 integral de envelopes preservados. Saúde de réplicas, incidentes e indicadores operacionais.
+- Recuperação corretiva em ambos os sentidos com nova localização, verificação do mesmo ciphertext e histórico de candidatos.
+- Perfil segregado `worker-integrity` e consultas administrativas privadas com MFA e `storage.integrity.read`.
+- OpenAPI administrativo 1.15.0 e público 1.11.0. Disponibilidade comercial desabilitada.
+
+## [0.23.0] — 2026-12-14
+
+- Catálogo PostgreSQL de envelopes, réplicas e candidatos de transferência, com digest imutável e confirmação vinculada à revisão aprovada.
+- Preservação de uma cifra em dois SeaweedFS privados, com SHA-256 integral, replicação Solid Queue e reconciliação de gravações incertas.
+- Perfil `worker-storage` dedicado em DEV e TEST. Disponibilidade comercial desabilitada. OpenAPI público 1.11.0 e administrativo 1.14.0.
+
 ## [0.22.0] — 2026-12-14
 
 - Perfil interno `worker-crypto` para ensaios sintéticos com a custódia RF020 e a reserva durável de nonces RF021.

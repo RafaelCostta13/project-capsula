@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Capsule API administrativa
-  version: 1.14.0
+  version: 1.15.0
   description: Contrato privado DEV/TEST dos processos api-internal e api-custody. A API pública possui contrato separado.
 servers:
   - url: http://127.0.0.1:3001
@@ -1094,6 +1094,88 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/storage/health:
+    get:
+      operationId: readStorageHealth
+      summary: Consulta a saúde da preservação em DEV e TEST
+      description: Exige sessão administrativa com MFA e permissão storage.integrity.read.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      responses:
+        "200":
+          description: Projeção operacional autorizada.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StorageHealth" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/storage/incidents:
+    get:
+      operationId: listStorageIncidents
+      summary: Lista incidentes de integridade em DEV e TEST
+      description: Exige sessão administrativa com MFA e permissão storage.integrity.read.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - {name: state, in: query, schema: {type: string, enum: [open, resolved]}}
+        - name: category
+          in: query
+          schema: {type: string, enum: [copy_missing, copy_corrupted, storage_unavailable, authorization_failed, redundancy_compromised, no_verified_source, repair_failed, verification_overdue, scheduler_failed]}
+        - {name: severity, in: query, schema: {type: string, enum: [warning, high, critical]}}
+        - {name: storage_role, in: query, schema: {type: string, enum: [primary, secondary]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - name: cursor
+          in: query
+          description: Cursor opaco retornado na página anterior. Preserve os filtros entre páginas.
+          schema: {type: string, maxLength: 100}
+      responses:
+        "200":
+          description: Projeção operacional autorizada.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StorageIncidentPage" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/StorageInvalidFilter" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /api/v1/admin/storage/incidents/{id}:
+    get:
+      operationId: readStorageIncident
+      summary: Consulta um incidente de integridade em DEV e TEST
+      description: Exige sessão administrativa com MFA e permissão storage.integrity.read.
+      security:
+        - AdminSession: []
+        - LocalAdminSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Projeção operacional autorizada.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+            X-Admin-Correlation-ID: { $ref: "#/components/headers/Correlation" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StorageIncident" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { $ref: "#/components/responses/Unavailable" }
 components:
   securitySchemes:
     AdminSession: { type: apiKey, in: cookie, name: __Host-capsule_admin_session }
@@ -1132,6 +1214,70 @@ components:
       description: Cookies host-only, SameSite=Lax, Path=/, sessão HttpOnly e Secure em HTTPS. O cookie CSRF correspondente é legível.
       schema: { type: string }
   schemas:
+    StorageHealth:
+      type: object
+      required: [updated_at, last_scheduler_at, stale, indicators, storages]
+      properties:
+        updated_at: {type: string, format: date-time, nullable: true}
+        last_scheduler_at: {type: string, format: date-time, nullable: true}
+        stale:
+          type: boolean
+          description: Indica ausência de coleta recente ou atraso do agendador.
+        indicators:
+          type: object
+          nullable: true
+          description: Contagens do instante da coleta. Campo nulo antes da primeira coleta.
+          required: [monitored_envelopes, recently_verified_envelopes, healthy, recovery_required, degraded, unknown, critical, repairs_running, repairs_pending, recovered_replicas, overdue_checks, active_incidents, critical_incidents]
+          properties:
+            monitored_envelopes: {type: integer, format: int64, minimum: 0}
+            recently_verified_envelopes: {type: integer, format: int64, minimum: 0}
+            healthy: {type: integer, format: int64, minimum: 0}
+            recovery_required: {type: integer, format: int64, minimum: 0}
+            degraded: {type: integer, format: int64, minimum: 0}
+            unknown: {type: integer, format: int64, minimum: 0}
+            critical: {type: integer, format: int64, minimum: 0}
+            repairs_running: {type: integer, format: int64, minimum: 0}
+            repairs_pending: {type: integer, format: int64, minimum: 0}
+            recovered_replicas: {type: integer, format: int64, minimum: 0}
+            overdue_checks: {type: integer, format: int64, minimum: 0}
+            active_incidents: {type: integer, format: int64, minimum: 0}
+            critical_incidents: {type: integer, format: int64, minimum: 0}
+        storages:
+          type: array
+          minItems: 2
+          maxItems: 2
+          items:
+            type: object
+            required: [role, status, observed_at, retry_at]
+            properties:
+              role: {type: string, enum: [primary, secondary]}
+              status: {type: string, enum: [available, unavailable, unknown]}
+              observed_at: {type: string, format: date-time, nullable: true}
+              retry_at: {type: string, format: date-time, nullable: true}
+    StorageIncidentPage:
+      type: object
+      required: [incidents, next_cursor]
+      properties:
+        incidents:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/StorageIncident" }
+        next_cursor: {type: string, nullable: true}
+    StorageIncident:
+      type: object
+      required: [id, encrypted_object_id, storage_role, category, severity, state, first_seen_at, last_seen_at, occurrences, error_code, resolved_at]
+      properties:
+        id: {type: string, format: uuid}
+        encrypted_object_id: {type: string, format: uuid, nullable: true}
+        storage_role: {type: string, enum: [primary, secondary, null], nullable: true}
+        category: {type: string, enum: [copy_missing, copy_corrupted, storage_unavailable, authorization_failed, redundancy_compromised, no_verified_source, repair_failed, verification_overdue, scheduler_failed]}
+        severity: {type: string, enum: [warning, high, critical]}
+        state: {type: string, enum: [open, resolved]}
+        first_seen_at: {type: string, format: date-time}
+        last_seen_at: {type: string, format: date-time}
+        occurrences: {type: integer, minimum: 1}
+        error_code: {type: string}
+        resolved_at: {type: string, format: date-time, nullable: true}
     CapsuleNonceStatus:
       type: object
       additionalProperties: false
@@ -1416,6 +1562,11 @@ components:
           uniqueItems: true
           items: { type: string, pattern: '^adm-[0-9a-f]{32}$' }
   responses:
+    StorageInvalidFilter:
+      description: Cursor, limite ou filtro inválido. Código invalid_admin_input.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
     CapsuleKeyStatus:
       description: Estado administrativo da chave operacional.
       headers:

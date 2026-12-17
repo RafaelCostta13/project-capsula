@@ -174,3 +174,11 @@ Aplique a migration e os grants antes de operar. Informe apenas UUIDs de vídeos
 3. Para `discard_pending`, execute no processo público `bin/rails runner 'puts DepositVideos::OriginalDiscard.new(ARGV.fetch(0)).call' <uuid-do-video>`. A pendência é criada somente junto de uma aprovação de resultado processado. O descarte confere a referência remota de resultado, apaga somente a chave do original daquela versão e confirma ausência antes de registrar `discarded`. Uma resposta indeterminada preserva a pendência. A revogação preserva o resultado e não reativa o original. A rotina periódica continua em RT-037.
 
 A expiração continua em 24 horas. A interpretação de RN-009 aplicada em DEV/TEST descarta o original excedente após aprovação do resultado e está registrada para futura ratificação. Conexões simultâneas, clientes lentos e consumo de largura de banda seguem em RT-039. [RF018](../rf/RF018.md)
+
+## Preservação RF023
+
+O overlay de preservação acrescenta `encrypted_ingest`, `encrypted_primary` e `encrypted_secondary` ao registro de adaptadores RF003. O bucket privado `capsule-dev-encrypted` existe separadamente nos dois storages. As chaves seguem `encrypted/v1/<capsule_uuid>/<deposit_uuid>/<object_uuid>/<attempt_uuid>/<transfer_uuid>.bin`. A criação condicional é usada como proteção adicional, com localizações exclusivas para tentativas de gravação e seleção persistente após leitura integral. O job usa um snapshot anônimo e limitado para vincular a verificação primária ao mesmo arquivo enviado ao secundário. [Operação](ENCRYPTED_STORAGE_DEV.md)
+
+## Verificação de integridade RF024
+
+Sobreponha `compose.integrity-dev.yaml` após `compose.storage-dev.yaml` para validar as cópias e restaurar a redundância de envelopes em DEV/TEST. As credenciais corretivas ficam no perfil de integridade e a escrita fica restrita ao subdiretório `repair`. [Operação RF024](ENCRYPTED_INTEGRITY_DEV.md)

@@ -11,11 +11,12 @@ module Storage
     PROCESSED_KEY = %r{\Atemporary/processed-videos/(?:[0-9a-f-]{36}/){2}[0-9a-f-]{36}\z}
     MEDIA_TYPE = %r{\A[a-zA-Z0-9!#$&^_.+-]+/[a-zA-Z0-9!#$&^_.+-]+\z}
 
-    def initialize(adapter)
+    def initialize(adapter, max_object_bytes: MAX_BYTES)
       @adapter = adapter
+      @max_object_bytes = max_object_bytes
     end
 
-    def put_object(key:, body:, content_type: "application/octet-stream", expected_size: nil)
+    def put_object(key:, body:, content_type: "application/octet-stream", expected_size: nil, create_only: false)
       validate_key!(key)
       validate_size!(expected_size) unless expected_size.nil?
       unless content_type.is_a?(String) && content_type.ascii_only? && content_type.bytesize <= 127 && MEDIA_TYPE.match?(content_type)
@@ -28,15 +29,20 @@ module Storage
         raise Errors::InvalidInputError, "Tamanho da fonte diverge do esperado"
       end
 
-      @adapter.put(key, body, size, content_type)
+      if create_only
+        @adapter.put(key, body, size, content_type, create_only: true)
+      else
+        @adapter.put(key, body, size, content_type)
+      end
     end
 
-    def get_object(key:, max_bytes: MAX_BYTES, directory: nil, digest: nil)
+    def get_object(key:, max_bytes: @max_object_bytes, directory: nil, digest: nil, anonymous: false)
       validate_key!(key)
       validate_size!(max_bytes)
       raise Errors::InvalidInputError, "Forneça um bloco para consumir a leitura" unless block_given?
 
-      Tempfile.create("capsule-storage-", directory, binmode: true) do |file|
+      Tempfile.create("capsule-storage-", directory, anonymous:) do |file|
+        file.binmode
         metadata = @adapter.read(key) do
           file.rewind
           file.truncate(0)
@@ -100,7 +106,7 @@ module Storage
       @adapter.delete_processed_video(key)
     end
 
-    def verify_integrity(key:, expected_sha256:, expected_size: nil, max_bytes: MAX_BYTES)
+    def verify_integrity(key:, expected_sha256:, expected_size: nil, max_bytes: @max_object_bytes)
       validate_key!(key)
       validate_size!(expected_size) unless expected_size.nil?
       validate_size!(max_bytes)
@@ -109,19 +115,24 @@ module Storage
       end
 
       digest = Digest::SHA256.new
-      info = @adapter.read(key) do
+      size = 0
+      @adapter.read(key) do
         digest.reset
-        bounded_reader(max_bytes) { |chunk| digest.update(chunk) }
+        size = 0
+        bounded_reader(max_bytes) do |chunk|
+          size += chunk.bytesize
+          digest.update(chunk)
+        end
       end
       actual = digest.hexdigest
-      status = if expected_size && expected_size != info.size
+      status = if expected_size && expected_size != size
         :size_mismatch
       elsif expected_sha256 != actual
         :digest_mismatch
       else
         :ok
       end
-      Results::Integrity.new(status: status, size: info.size, sha256: actual)
+      Results::Integrity.new(status: status, size: size, sha256: actual)
     end
 
     private
@@ -146,7 +157,7 @@ module Storage
     end
 
     def validate_size!(size)
-      return if size.is_a?(Integer) && size.between?(0, MAX_BYTES)
+      return if size.is_a?(Integer) && size.between?(0, @max_object_bytes)
 
       raise Errors::InvalidInputError, "Tamanho fora do limite técnico"
     end

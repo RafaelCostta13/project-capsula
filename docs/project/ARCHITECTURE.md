@@ -71,3 +71,11 @@ conserva os contadores fora do domínio de restauração do banco primário. O
 monólito usa conexão direta e separa consulta de reserva. A restauração é
 coordenada fora da aplicação. Ausência de continuidade mantém as escritas
 bloqueadas. [ADR-014](../adr/ADR-014-autoridade-de-nonces.md)
+
+## Preservação redundante em DEV e TEST
+
+O perfil `worker-crypto` registra o envelope v1 e verifica a cópia primária. O perfil `worker-storage` replica e verifica os mesmos bytes no SeaweedFS secundário e confirma a revisão aprovada em transação. O catálogo PostgreSQL guarda a associação histórica, as cópias e os candidatos de cada PUT. Solid Queue transporta o UUID do envelope. Os dois storages têm credenciais e volumes distintos no ambiente sintético. [ADR-015](../adr/ADR-015-preservacao-redundante-de-envelopes.md)
+
+## Integridade e recuperação em DEV e TEST
+
+O RF024 monitora envelopes confirmados pelo RF023. O processo `worker-integrity` usa filas próprias, lê ciphertext nos dois storages e registra observações e incidentes no PostgreSQL. O agendador limita o lote, verifica HEAD e realiza leituras integrais por SHA-256. Uma cópia corretiva é criada em nova localização, relida integralmente e selecionada sob lock e lease persistente. A API administrativa lê apenas incidentes e a última coleta operacional. [ADR-016](../adr/ADR-016-integridade-e-recuperacao-corretiva.md)

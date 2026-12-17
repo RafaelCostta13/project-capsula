@@ -5,6 +5,9 @@ role_passwords=(POSTGRES_ADMIN_PASSWORD PUBLIC_DB_PASSWORD ADMIN_DB_PASSWORD WOR
 if [[ -n ${CUSTODY_DB_PASSWORD:-} ]]; then
   role_passwords+=(CUSTODY_DB_PASSWORD)
 fi
+if [[ -n ${STORAGE_DB_PASSWORD:-} ]]; then
+  role_passwords+=(STORAGE_DB_PASSWORD)
+fi
 if [[ -n ${CRYPTO_DB_PASSWORD:-} ]]; then
   role_passwords+=(CRYPTO_DB_PASSWORD)
 fi
@@ -21,6 +24,8 @@ for secret in "${role_passwords[@]}"; do
   done
 done
 
+export INTEGRITY_DB_PASSWORD="${INTEGRITY_DB_PASSWORD:-}"
+export STORAGE_DB_PASSWORD="${STORAGE_DB_PASSWORD:-}"
 export CRYPTO_DB_PASSWORD="${CRYPTO_DB_PASSWORD:-}"
 export CUSTODY_DB_PASSWORD="${CUSTODY_DB_PASSWORD:-}"
 export PGPASSWORD="$POSTGRES_ADMIN_PASSWORD"
@@ -33,9 +38,11 @@ psql "${psql_args[@]}" --dbname postgres <<'SQL'
 \getenv provision_password PROVISION_DB_PASSWORD
 \getenv custody_password CUSTODY_DB_PASSWORD
 \getenv crypto_password CRYPTO_DB_PASSWORD
+\getenv storage_password STORAGE_DB_PASSWORD
+\getenv integrity_password INTEGRITY_DB_PASSWORD
 
 SELECT format('CREATE ROLE %I', role_name)
-FROM (VALUES ('capsule_public'), ('capsule_admin'), ('capsule_worker'), ('capsule_migrate'), ('capsule_provision'), ('capsule_custody'), ('capsule_crypto')) AS roles(role_name)
+FROM (VALUES ('capsule_public'), ('capsule_admin'), ('capsule_worker'), ('capsule_migrate'), ('capsule_provision'), ('capsule_custody'), ('capsule_crypto'), ('capsule_storage'), ('capsule_integrity')) AS roles(role_name)
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name)
 \gexec
 
@@ -43,7 +50,7 @@ SELECT format('REVOKE %I FROM %I', granted.rolname, recipient.rolname)
 FROM pg_auth_members membership
 JOIN pg_roles granted ON granted.oid = membership.roleid
 JOIN pg_roles recipient ON recipient.oid = membership.member
-WHERE recipient.rolname IN ('capsule_public', 'capsule_admin', 'capsule_worker', 'capsule_migrate', 'capsule_provision', 'capsule_custody', 'capsule_crypto')
+WHERE recipient.rolname IN ('capsule_public', 'capsule_admin', 'capsule_worker', 'capsule_migrate', 'capsule_provision', 'capsule_custody', 'capsule_crypto', 'capsule_storage', 'capsule_integrity')
 \gexec
 
 ALTER ROLE capsule_public LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'public_password';
@@ -66,6 +73,20 @@ ALTER ROLE capsule_crypto LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NO
 ALTER ROLE capsule_crypto NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD NULL;
 \endif
 
+SELECT length(:'storage_password') > 0 AS storage_enabled \gset
+\if :storage_enabled
+ALTER ROLE capsule_storage LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'storage_password';
+\else
+ALTER ROLE capsule_storage NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD NULL;
+\endif
+
+SELECT length(:'integrity_password') > 0 AS integrity_enabled \gset
+\if :integrity_enabled
+ALTER ROLE capsule_integrity LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD :'integrity_password';
+\else
+ALTER ROLE capsule_integrity NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS PASSWORD NULL;
+\endif
+
 SELECT format('CREATE DATABASE %I OWNER capsule_migrate', name)
 FROM (VALUES ('capsule_development'), ('capsule_test')) AS databases(name)
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = name)
@@ -73,9 +94,9 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = name)
 
 ALTER DATABASE capsule_development OWNER TO capsule_migrate;
 ALTER DATABASE capsule_test OWNER TO capsule_migrate;
-REVOKE ALL ON DATABASE capsule_development, capsule_test FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
-GRANT CONNECT ON DATABASE capsule_development, capsule_test TO capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
-REVOKE ALL ON DATABASE postgres, template1 FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_migrate;
+REVOKE ALL ON DATABASE capsule_development, capsule_test FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity;
+GRANT CONNECT ON DATABASE capsule_development, capsule_test TO capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity;
+REVOKE ALL ON DATABASE postgres, template1 FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity, capsule_migrate;
 SQL
 
 for database in capsule_development capsule_test; do
@@ -97,8 +118,8 @@ BEGIN
   END IF;
 END $$;
 ALTER SCHEMA public OWNER TO pg_database_owner;
-REVOKE ALL ON SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
-GRANT USAGE ON SCHEMA public TO capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+REVOKE ALL ON SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity;
+GRANT USAGE ON SCHEMA public TO capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity;
 SQL
 done
 

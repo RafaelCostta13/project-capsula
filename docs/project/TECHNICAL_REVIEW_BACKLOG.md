@@ -19,7 +19,7 @@ Os itens registram trabalho de revisão. As decisões oficiais continuam no [ín
 | RT-013 | Rotação de chaves HMAC e cargas cifradas | [RF007](../rf/RF007.md) | Rotação simples invalida desafios e altera cotas quando a chave de rate limiting muda. | Gestão de segredos | Pendente | — |
 | RT-014 | Compatibilidade de versões e rollback | [RF007](../rf/RF007.md), RF008 | Versões antigas podem desconhecer estados ou o lock da credencial. | Homologação de implantação | Pendente | — |
 | RT-015 | Privacidade dos logs Rails e PostgreSQL | [RF006](../rf/RF006.md) | A configuração externa precisa preservar filtros e a minimização de logs. | Homologação de infraestrutura | Pendente | — |
-| RT-016 | Divergência documental da PD-21 | [RF004](../rf/RF004.md) | O RF004 cita uma entrada ausente no índice oficial. | Antes da recuperação criptográfica | Pendente | — |
+| RT-016 | Divergência documental da PD-21 | [RF004](../rf/RF004.md) | Referência à PD-21 regularizada no índice oficial. O procedimento e a validação de recuperação seguem na PD-21. | Antes da recuperação criptográfica | Referência regularizada | [PD-21](PENDING_DECISIONS.md) |
 | RT-017 | Auditoria das imagens Docker | — | Bundler Audit cobre gems. Imagens, camadas de sistema e binários nativos, incluindo o ImageMagick, também precisam de verificação. | Homologação de segurança | Pendente | — |
 | RT-018 | Validação hospedada do GitHub Actions | [RF001](../rf/RF001.md) | A execução local não comprova o comportamento do runner hospedado. | Próximo marco de integração | Pendente | — |
 | RT-019 | Carga e alta disponibilidade | [RF001](../rf/RF001.md) | Ensaios funcionais entre processos não medem capacidade ou tolerância a falhas físicas. | Homologação | Pendente | — |
@@ -63,24 +63,36 @@ RT-014 também cobre compatibilidade no rollout do RF010 e do RF011. RT-025 incl
 
 | ID | Tema | Origem | Revisão necessária | Marco | Estado | Referência |
 | --- | --- | --- | --- | --- | --- | --- |
-| RT-041 | Auditoria abrangente da aplicação | RF020 | Cobrir autenticação e recuperação, autorização e fronteira administrativa, grants PostgreSQL, regras de negócio, cápsulas, depósitos e vídeo, custódia e identidade efetiva, nonces e orçamento, criptografia e descriptografia, integridade, replicação, pagamentos, abertura, backup, restauração, concorrência, disponibilidade e privacidade. | Homologação integrada e antes de produção | Pendente | [Plano](HOMOLOGATION_PLAN.md) |
-| RT-042 | Confirmação inicial independente de Capsule Keys | RF020 | Definir como comprovar a derivação pela MASTER offline correspondente em cápsulas novas e como auditar essa confirmação sem expor segredos. | Antes de qualquer criptografia real | Bloqueante | [Custódia](../crypto/CAPSULE_KEY_CUSTODY.md) |
+| RT-041 | Auditoria abrangente da aplicação | RF020 | Auditar a jornada integrada de custódia, nonces, criptografia, replicação, integridade, falhas e recuperação, segregação e preservação das regras comerciais. Cobrir também autenticação e recuperação de contas, fronteira administrativa, grants PostgreSQL, pagamentos, abertura, backup e restauração, concorrência, disponibilidade e privacidade. | Homologação integrada e antes de produção | Pendente | [Plano](HOMOLOGATION_PLAN.md) |
+| RT-042 | Confirmação inicial independente de Capsule Keys | RF020 | Comprovar a derivação pela MASTER offline correspondente e auditar a confirmação independente. Definir correção segura de chave provisionada incorretamente. | Antes de qualquer criptografia real | Bloqueante | [Custódia](../crypto/CAPSULE_KEY_CUSTODY.md) |
 
 ## Nonces e orçamento
 
 | ID | Tema | Origem | Revisão necessária | Marco | Estado | Referência |
 | --- | --- | --- | --- | --- | --- | --- |
-| RT-043 | Orçamento criptográfico definitivo | RF021 | Avaliar volume, tentativas inválidas, duração, risco agregado e política de esgotamento. | Antes de criptografia real | Bloqueante | PD-09 |
-| RT-044 | Durabilidade e fencing da autoridade | RF021 | Validar armazenamento físico, perda do host, split-brain, revogação de escritores e descarte de reservas já entregues. | Antes de criptografia real | Bloqueante | ADR-014 |
-| RT-045 | Recuperação de desastre da autoridade | RF021 | Homologar backup e restauração com prova externa de continuidade, incluindo reservas sem envelope. | Antes de criptografia real | Bloqueante | PD-21, RT-016 |
-| RT-046 | Orçamento de compromissos comerciais | RF021 | Projetar capacidade para depósitos assumidos, mensagens e novas tentativas. | Pagamentos e selagem | Pendente | RF021 |
-| RT-047 | Carga da autoridade | RF021 | Medir contenção e capacidade com concorrência prolongada, falhas de rede e cenários de infraestrutura de produção. | Homologação de infraestrutura | Pendente | Plano de homologação |
+| RT-043 | Orçamento criptográfico definitivo | RF021 | Fundamentar limites AES-GCM com volume autenticado acumulado, operações, autenticações inválidas, duração, risco agregado entre cápsulas, margem operacional e política de esgotamento. 512 TiB e 2^26 reservas são candidatos de DEV e TEST. | Antes de criptografia real | Bloqueante | PD-09 |
+| RT-044 | Durabilidade e fencing da autoridade | RF021 | Validar armazenamento físico e perda do host. Excluir escritores obsoletos e reservas antigas mantidas em memória, impedir autoridades simultâneas, proteger checkpoint externo independente e validar quedas de rede e reinícios. Comprovar que comandos Docker de DEV e TEST não recriam dependências do outro ambiente. | Antes de criptografia real | Bloqueante | ADR-014 |
+| RT-045 | Recuperação de desastre da autoridade | RF021 | Homologar perda física do servidor ou volume, restauração e PITR, preservação de contadores e identidades mesmo para reservas sem envelope, recuperação de arquivos secretos e reconciliação com PostgreSQL principal. Bloquear continuidade incerta, validar o checkpoint externo e retomar conectividade sem reiniciar. | Antes de criptografia real | Bloqueante | PD-21, RT-016 |
+| RT-046 | Orçamento de compromissos comerciais | RF021 | Dimensionar capacidade antes de aceitar pagamentos, orçamento para vídeos e mensagens e margem para retries. Considerar compromissos pendentes, restrição de novas vendas e capacidade reservada para depósitos pagos. | Pagamentos e selagem | Pendente | RF021 |
+| RT-047 | Carga da autoridade | RF021 | Medir latência de reserva, throughput, contenção por chave, concorrência entre cápsulas, carga prolongada, falhas de rede e impacto da durabilidade na capacidade em infraestrutura de produção. | Homologação de infraestrutura | Pendente | Plano de homologação |
 
 ## Envelopes e selagem
 
 | ID | Tema | Origem | Revisão necessária | Marco | Estado | Referência |
 | --- | --- | --- | --- | --- | --- | --- |
-| RT-048 | Publicação definitiva e reconciliação | RF022 | Publicar a mesma tentativa nas cópias, verificar digest e tamanho, reconciliar transferências incertas, limpar artefatos órfãos e impedir sobrescrita de outra tentativa. | RF023 | Pendente | [Contrato interno](../crypto/CAPSULE_API_INTEGRATION.md) |
-| RT-049 | Vínculo entre revisão, criptografia e selagem | RF022 | Vincular revisão aprovada, tentativa e publicação de forma transacional. Conferir condições comerciais e expiração e integrar a mensagem privada. | RF023 e selagem | Bloqueante antes de selagem real | RN-008 e RN-010 |
-| RT-050 | Descriptografia operacional autenticada | RF022 | Projetar liberação após autenticação integral e autorização por titular, estado e data, com consumo de recursos limitado. | Abertura e recuperação | Bloqueante antes de liberar memórias reais | [Validação](../crypto/CRYPTO_VALIDATION.md) |
-| RT-051 | Capacidade do processamento criptográfico | RF022 | Medir CPU, memória, disco temporário, concorrência e throughput com carga e falhas representativas. | Homologação de infraestrutura | Pendente | RT-047 |
+| RT-048 | Publicação definitiva e reconciliação | RF022 | RF023 registra candidatos e confirma duas cópias. RF024 verifica e recupera em DEV nos dois sentidos e mantém o histórico corretivo. Permanecem reconciliação em escala, recuperação após perda física, imutabilidade física, limpeza segura e coordenação com selagem e exclusão definitiva. | RF023, RF024 e homologação de produção | Parcial em DEV e TEST | [Evidências RF024](../rf/RF024.md) |
+| RT-049 | Vínculo entre revisão, criptografia e selagem | RF022 | Vincular a mensagem privada comercial e condicionar a selagem ao pagamento e à redundância verificada. Preservar vínculo histórico e elegibilidade da revisão revalidados no RF023. | RF023 e selagem | Bloqueante antes de selagem real | RN-008 e RN-010 |
+| RT-050 | Descriptografia operacional autenticada | RF022 | Especificar a descriptografia autorizada e a liberação após autenticação integral, com validação de titular, estado e data e limites de recursos. | Abertura e recuperação | Bloqueante antes de liberar memórias reais | [Validação](../crypto/CRYPTO_VALIDATION.md) |
+| RT-051 | Capacidade do processamento criptográfico | RF022 | Medir CPU, memória com tamanhos variados, throughput, espaço temporário, banda das verificações integrais, concorrência dos workers de cifra, replicação e integridade, tempos de recuperação e operações abandonadas. Dimensionar volume de leitura periódica, custos de requisições e transferência S3 e impacto de storage frio. | Homologação de infraestrutura | Pendente | RT-047 |
+| RT-052 | Estratégia de integridade em larga escala | [RF024](../rf/RF024.md) | **Prioridade alta.** Definir uma estratégia segura e economicamente viável para verificar milhões de objetos por cápsula. [Diretrizes](#rt-052--estratégia-de-integridade-em-larga-escala) | Antes da homologação de produção | Pendente | [PD-01 e PD-13](PENDING_DECISIONS.md), RT-048 e RT-051 |
+
+### RT-052 — Estratégia de integridade em larga escala
+
+O cenário de referência considera 5 milhões de vídeos por cápsula, 40 MB por vídeo e duas cópias, totalizando aproximadamente 400 TB armazenados. A estratégia deve considerar segurança, volume de dados e custos ao longo do período de preservação.
+
+- Priorizar mecanismos nativos do fornecedor de Object Storage para a verificação integral periódica em produção. Reservar a VPS para usos específicos e manter o mecanismo RF024 como alternativa independente para testes, auditorias e recuperações.
+- Estudar Amazon S3 Batch Operations Compute Checksum, S3 Inventory, Versioning, Object Lock e replicação entre regiões e contas como opções de avaliação da PD-01.
+- Validar se o checksum calculado pelo fornecedor corresponde ao SHA-256 do envelope completo registrado no PostgreSQL. Definir proteção independente para os hashes confiáveis.
+- Estudar a verificação de objetos em Glacier e Glacier Deep Archive. Avaliar a recuperação corretiva direta entre storages para evitar transferências desnecessárias pela VPS.
+- Comparar verificações integrais em frequências candidatas, verificações por amostragem e estratégias híbridas. Impedir a habilitação automática, em produção, da configuração de verificações integrais periódicas de DEV.
+- Avaliar custos de armazenamento, leitura, requisições, processamento e transferência. Projetar os custos acumulados em 10, 20 e 30 anos.

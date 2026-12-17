@@ -16,6 +16,8 @@ class AdministrativeHttp < AuthenticationHttp
     "/api/v1/admin/auth/authenticator/confirm" => VERIFICATION_ROUTE,
     "/api/v1/admin/auth/recovery_codes" => VERIFICATION_ROUTE
   }.freeze
+  STORAGE_INCIDENTS = "/api/v1/admin/storage/incidents"
+  STORAGE_READ = %r{\A/api/v1/admin/storage/(?:health|incidents(?:/[^/.]+)?)\z}
   CAPSULES = "/api/v1/admin/capsules"
   CAPSULE_MEMBER = %r{\A/api/v1/admin/capsules/[^/.]+\z}
   CAPSULE_TRANSITION = %r{\A/api/v1/admin/capsules/[^/.]+/(publish|suspend|resume|unpublish)\z}
@@ -78,7 +80,7 @@ class AdministrativeHttp < AuthenticationHttp
   private
 
   def capsule_route(path, method)
-    if Rails.env.local? && (CAPSULE_KEY_STATUS.match?(path) || CAPSULE_NONCE_STATUS.match?(path))
+    if Rails.env.local? && [ CAPSULE_KEY_STATUS, CAPSULE_NONCE_STATUS, STORAGE_READ ].any? { |pattern| pattern.match?(path) }
       [ "GET", [] ]
     elsif CAPSULE_COVER.match?(path)
       return [ "GET", [] ] if method == "GET"
@@ -97,7 +99,7 @@ class AdministrativeHttp < AuthenticationHttp
 
   def prepare_query(env, path, method)
     raw = env.fetch("QUERY_STRING", "")
-    return raw.empty? unless path == CAPSULES && method == "GET"
+    return raw.empty? unless [ CAPSULES, STORAGE_INCIDENTS ].include?(path) && method == "GET"
     return false if raw.bytesize > 4096 || raw.match?(/%(?![0-9a-fA-F]{2})/)
 
     pairs = URI.decode_www_form(raw)

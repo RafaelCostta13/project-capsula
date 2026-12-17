@@ -98,7 +98,8 @@ RSpec.describe CapsuleCryptography::EnvelopeEncryption do
 
   it "withholds the envelope if the approved revision changes after reservation" do
     allow_reservation
-    video = instance_double(CapsuleCryptography::ApprovedVideo, size: source.bytesize, sha256: Digest::SHA256.hexdigest(source))
+    video = instance_double(CapsuleCryptography::ApprovedVideo, size: source.bytesize,
+      sha256: Digest::SHA256.hexdigest(source), approval_binding: { id: SecureRandom.uuid, content: {} })
     allow(CapsuleCryptography::ApprovedVideo).to receive(:new).and_return(video)
     allow(video).to receive(:each).and_yield(source)
     expect(video).to receive(:verify_current!).ordered

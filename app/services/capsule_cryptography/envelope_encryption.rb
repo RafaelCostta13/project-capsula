@@ -10,9 +10,17 @@ module CapsuleCryptography
     ].freeze
 
     class Result
-      attr_reader :identity, :sha256, :size
+      attr_reader :identity, :sha256, :size, :attempt_uuid, :owner_id, :approval_binding
 
-      def initialize(file, identity:, sha256:)
+      def initialize(file, identity:, sha256:, owner_id:, approval_binding:)
+        @attempt_uuid = SecureRandom.uuid.freeze
+        @owner_id = owner_id
+        @approval_binding = approval_binding&.deep_dup
+        if @approval_binding
+          @approval_binding.fetch(:content).each_value(&:freeze).freeze
+          @approval_binding.fetch(:id).freeze
+          @approval_binding.freeze
+        end
         @file = file
         @size = file.size
         @identity = identity
@@ -31,6 +39,11 @@ module CapsuleCryptography
         end
       end
 
+      def with_io
+        @file.rewind
+        yield @file
+      end
+
       def inspect = "#<#{self.class}>"
       def as_json(*) = {}
     end
@@ -47,7 +60,7 @@ module CapsuleCryptography
     def video(&consumer)
       execute("video", consumer) do
         source = ApprovedVideo.new(deposit_id: @deposit_id, object_id: @object_id, authorization: method(:authorize_deposit!))
-        [ source, source.size, source.sha256, source.method(:verify_current!) ]
+        [ source, source.size, source.sha256, source.method(:verify_current!), source.approval_binding ]
       end
     end
 
@@ -88,7 +101,7 @@ module CapsuleCryptography
     end
 
     def build(output, purpose)
-      source, size, expected_sha256, verify_current = yield
+      source, size, expected_sha256, verify_current, approval_binding = yield
       unless size.is_a?(Integer) && size.between?(1, NoncePolicy::MAX_PLAINTEXT_BYTES)
         raise EnvelopeV1::Failure, "invalid_plaintext_size"
       end
@@ -101,7 +114,7 @@ module CapsuleCryptography
         raise EnvelopeV1::Failure, "invalid_envelope_size" unless output.size == size + EnvelopeV1::OVERHEAD_BYTES
 
         verify_current.call
-        Result.new(output, identity:, sha256: digest)
+        Result.new(output, identity:, sha256: digest, owner_id: @owner_id, approval_binding:)
       end
     rescue KeyCustody::Unavailable
       fail_attempt("custody_unavailable")

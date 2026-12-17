@@ -10,6 +10,10 @@ module CapsuleCryptography
     def size = @content.size
     def sha256 = @content.identity.fetch(:content_sha256)
 
+    def approval_binding
+      { id: @approval_id, content: @content.identity.merge(storage_key: @content.key) }
+    end
+
     def each
       storage = Storage::Registry.fetch(:video_encryption)
       stream = DepositVideos::PreviewStream.new(storage, @content, nil)

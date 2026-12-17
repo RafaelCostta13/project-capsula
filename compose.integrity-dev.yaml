@@ -1,0 +1,62 @@
+x-encrypted-repair: &encrypted-repair
+  STORAGE_ENCRYPTED_REPAIR_PRIMARY_ENDPOINT: http://storage-primary:8333
+  STORAGE_ENCRYPTED_REPAIR_PRIMARY_REGION: us-east-1
+  STORAGE_ENCRYPTED_REPAIR_PRIMARY_ACCESS_KEY_ID: "${STORAGE_ENCRYPTED_REPAIR_PRIMARY_ACCESS_KEY_ID:-}"
+  STORAGE_ENCRYPTED_REPAIR_PRIMARY_SECRET_ACCESS_KEY: "${STORAGE_ENCRYPTED_REPAIR_PRIMARY_SECRET_ACCESS_KEY:-}"
+  STORAGE_ENCRYPTED_REPAIR_SECONDARY_ENDPOINT: http://storage-secondary:8333
+  STORAGE_ENCRYPTED_REPAIR_SECONDARY_REGION: us-east-1
+  STORAGE_ENCRYPTED_REPAIR_SECONDARY_ACCESS_KEY_ID: "${STORAGE_ENCRYPTED_REPAIR_SECONDARY_ACCESS_KEY_ID:-}"
+  STORAGE_ENCRYPTED_REPAIR_SECONDARY_SECRET_ACCESS_KEY: "${STORAGE_ENCRYPTED_REPAIR_SECONDARY_SECRET_ACCESS_KEY:-}"
+
+x-integrity-policy: &integrity-policy
+  INTEGRITY_SCHEDULE_SECONDS: "${INTEGRITY_SCHEDULE_SECONDS:-60}"
+  INTEGRITY_EXISTENCE_SECONDS: "${INTEGRITY_EXISTENCE_SECONDS:-86400}"
+  INTEGRITY_INTEGRAL_SECONDS: "${INTEGRITY_INTEGRAL_SECONDS:-2592000}"
+  INTEGRITY_TRANSIENT_SECONDS: "${INTEGRITY_TRANSIENT_SECONDS:-60}"
+  INTEGRITY_REASSESSMENT_SECONDS: "${INTEGRITY_REASSESSMENT_SECONDS:-3600}"
+  INTEGRITY_BATCH: "${INTEGRITY_BATCH:-25}"
+
+services:
+  api-internal:
+    environment: *integrity-policy
+
+  worker-integrity:
+    image: capsule-api:0.1.0-dev
+    profiles: [integrity]
+    init: true
+    command: ["bin/jobs", "--config-file", "config/queue.encrypted_integrity.yml", "--recurring-schedule-file", "config/recurring.encrypted_integrity.yml"]
+    stop_grace_period: 35s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ulimits:
+      core: 0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=1152m,mode=1777
+    environment:
+      <<: [*encrypted-repair, *integrity-policy]
+      API_PROFILE: worker-integrity
+      RF024_SYNTHETIC_EXECUTION: "true"
+      RAILS_ENV: "${RAILS_ENV:-development}"
+      RAILS_LOG_LEVEL: info
+      DB_HOST: db
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_USER: capsule_integrity
+      DB_PASSWORD: "${INTEGRITY_DB_PASSWORD:-}"
+      DB_POOL: "${INTEGRITY_DB_POOL:-5}"
+      STORAGE_MAX_ATTEMPTS: "1"
+    networks: [admin-database, storage]
+
+  setup-encrypted-storage:
+    environment:
+      <<: *encrypted-repair
+      RF024_SETUP: "true"
+
+  storage-primary:
+    environment:
+      CAPSULE_RF024_REPAIR_KEY: "${STORAGE_ENCRYPTED_REPAIR_PRIMARY_ACCESS_KEY_ID:-}"
+      CAPSULE_RF024_REPAIR_SECRET: "${STORAGE_ENCRYPTED_REPAIR_PRIMARY_SECRET_ACCESS_KEY:-}"
+
+  storage-secondary:
+    environment:
+      CAPSULE_RF024_REPAIR_KEY: "${STORAGE_ENCRYPTED_REPAIR_SECONDARY_ACCESS_KEY_ID:-}"
+      CAPSULE_RF024_REPAIR_SECRET: "${STORAGE_ENCRYPTED_REPAIR_SECONDARY_SECRET_ACCESS_KEY:-}"

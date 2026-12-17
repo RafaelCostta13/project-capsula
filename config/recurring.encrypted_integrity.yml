@@ -1,0 +1,6 @@
+development: &local
+  schedule_encrypted_integrity:
+    class: EncryptedIntegritySchedulerJob
+    queue: encrypted_integrity_schedule
+    schedule: every <%= EncryptedStorage::Integrity::Policy.new.schedule %> seconds
+test: *local

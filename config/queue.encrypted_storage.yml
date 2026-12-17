@@ -1,0 +1,10 @@
+dispatchers:
+  - polling_interval: 1
+    batch_size: 50
+    concurrency_maintenance: false
+    batch_maintenance: false
+workers:
+  - queues: encrypted_replication
+    polling_interval: 0.5
+    threads: 1
+    processes: <%= Integer(ENV.fetch("ENCRYPTED_STORAGE_PROCESSES", "1")).tap { |count| raise ArgumentError unless (1..4).cover?(count) } %>

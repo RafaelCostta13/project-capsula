@@ -108,9 +108,13 @@ campo próprio do depósito.
 
 O consumidor recebe, dentro de um bloco, a identidade com versões e finalidade,
 o tamanho `N + 83`, o SHA-256 binário e hexadecimal e um iterador repetível
-dos bytes do envelope. Após o bloco, o descritor é fechado. A camada futura
-do RF023 deverá gravar e reconciliar os mesmos bytes de uma tentativa completa,
-mantendo tamanho e SHA-256 em metadados separados. A publicação precisa
-validar novamente a revisão com vínculo transacional ao depósito e proteger
-contra sobrescrita de outra tentativa. A futura selagem deve conferir também
-a versão da mensagem, as condições de pagamento e de preservação. [Operação DEV](../operations/CRYPTO_WORKER_DEV.md)
+dos bytes do envelope. Após o bloco, o descritor é fechado. O RF023 consome
+esse resultado para registrar a tentativa, o digest e a origem aprovada antes
+do PUT primário. A fila transfere os bytes do primário e a confirmação
+transacional revalida o vínculo RF018. Mensagens deste fluxo são sintéticas.
+A futura selagem deve conferir também a versão da mensagem, as condições de
+pagamento e de preservação. [Preservação redundante](../operations/ENCRYPTED_STORAGE_DEV.md)
+
+### RF024 — Verificação periódica e recuperação corretiva
+
+As verificações leem o envelope v1 de modo incremental e comparam tamanho e SHA-256 com o catálogo RF023. O reparo valida o snapshot de ciphertext e o candidato gravado antes de trocar o local selecionado. A operação conserva os bytes originais, inclusive cabeçalho, nonce e tag, e usa a mesma tentativa criptográfica. O perfil de integridade opera sem credenciais de custódia, reserva de nonce ou acesso aos vídeos originais. [Operação RF024](../operations/ENCRYPTED_INTEGRITY_DEV.md)

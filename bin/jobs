@@ -2,6 +2,13 @@
 require_relative "../config/environment"
 require "solid_queue/cli"
 
-DepositVideos::ValidationConfiguration.new if Rails.env.local?
+if ApiProfile.current == EncryptedStorage::Preservation::PROFILE
+  EncryptedStorage::Preservation.validate_worker!
+elsif ApiProfile.current == EncryptedStorage::Integrity::Policy::PROFILE
+  EncryptedStorage::Integrity::Policy.validate_worker!
+  %i[encrypted_repair_primary encrypted_repair_secondary].each { |id| Storage::Configuration.new(id) }
+elsif Rails.env.local?
+  DepositVideos::ValidationConfiguration.new
+end
 
 SolidQueue::Cli.start(ARGV)

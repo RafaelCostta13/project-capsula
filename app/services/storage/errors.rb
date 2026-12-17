@@ -5,6 +5,7 @@ module Storage
     class InvalidInputError < Error; end
     class AuthenticationError < Error; end
     class AccessDeniedError < Error; end
+    class ObjectAlreadyExistsError < Error; end
     class ObjectNotFoundError < Error; end
     class BucketUnavailableError < Error; end
     class BucketNotFoundError < BucketUnavailableError; end

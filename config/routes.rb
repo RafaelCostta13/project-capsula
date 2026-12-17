@@ -17,6 +17,9 @@ Rails.application.routes.draw do
           get "capsules/:id/crypto/parameters", to: "capsules#show_crypto_parameters", format: false
           get "capsules/:id/crypto/parameters/export", to: "capsules#export_crypto_parameters", format: false
           if Rails.env.local?
+            get "storage/health", to: "storage_integrity#health", format: false
+            get "storage/incidents", to: "storage_integrity#index", format: false
+            get "storage/incidents/:id", to: "storage_integrity#show", format: false
             post "capsules/:id/crypto/parameters", to: "capsules#backfill_crypto_parameters", format: false
           end
           scope "auth", controller: "sessions" do

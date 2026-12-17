@@ -71,11 +71,23 @@ if [ -n "${CAPSULE_OBJECT_BUCKET:-}" ]; then
     unset access_key secret_key
   fi
   export CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY
+  : "${CAPSULE_RF023_SETUP_KEY:=}" "${CAPSULE_RF023_SETUP_SECRET:=}"
+  : "${CAPSULE_RF023_READ_KEY:=}" "${CAPSULE_RF023_READ_SECRET:=}"
+  : "${CAPSULE_RF023_WRITE_KEY:=}" "${CAPSULE_RF023_WRITE_SECRET:=}"
+  export CAPSULE_RF023_SETUP_KEY CAPSULE_RF023_SETUP_SECRET
+  export CAPSULE_RF023_READ_KEY CAPSULE_RF023_READ_SECRET CAPSULE_RF023_WRITE_KEY CAPSULE_RF023_WRITE_SECRET
+  : "${CAPSULE_RF024_REPAIR_KEY:=}" "${CAPSULE_RF024_REPAIR_SECRET:=}"
+  export CAPSULE_RF024_REPAIR_KEY CAPSULE_RF024_REPAIR_SECRET
   umask 077
   config_dir=$(mktemp -d)
   export CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID CAPSULE_TEMPORARY_VIDEO_SECRET_ACCESS_KEY
   export CAPSULE_VIDEO_VALIDATION_ACCESS_KEY_ID CAPSULE_VIDEO_VALIDATION_SECRET_ACCESS_KEY
-  jq -n '{ identities: [{name: "dev-objects",
+  jq -ne '
+    def rf023($name; $key; $secret; $actions):
+      if $key == "" and $secret == "" then []
+      elif $key == "" or $secret == "" then error("Credencial RF023 incompleta")
+      else [{name: $name, credentials: [{accessKey: $key, secretKey: $secret}], actions: $actions}] end;
+    { identities: [{name: "dev-objects",
     credentials: [{accessKey: env.AWS_ACCESS_KEY_ID, secretKey: env.AWS_SECRET_ACCESS_KEY}],
     actions: (["Admin", "Read", "Write", "List", "Tagging", "ReadAcp", "WriteAcp"] | map(. + ":" + env.CAPSULE_OBJECT_BUCKET))}] }
     | if env.CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID == "" then . else .identities += [{
@@ -97,12 +109,33 @@ if [ -n "${CAPSULE_OBJECT_BUCKET:-}" ]; then
       name: "dev-video-encryption",
       credentials: [{accessKey: env.CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID, secretKey: env.CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY}],
       actions: ["Read:capsule-dev-temporary-videos/temporary/videos/*", "Read:capsule-dev-temporary-videos/temporary/processed-videos/*"]
-    }] end' > "$config_dir/s3.json"
+    }] end
+    | .identities += (
+      rf023("encrypted-setup"; env.CAPSULE_RF023_SETUP_KEY; env.CAPSULE_RF023_SETUP_SECRET;
+        ["Admin:capsule-dev-encrypted", "Read:capsule-dev-encrypted", "Write:capsule-dev-encrypted", "List:capsule-dev-encrypted",
+         "PutBucketPolicy:capsule-dev-encrypted"])
+      + rf023("encrypted-reader"; env.CAPSULE_RF023_READ_KEY; env.CAPSULE_RF023_READ_SECRET;
+        ["Read:capsule-dev-encrypted/encrypted/v1/*"])
+      + (rf023("encrypted-writer"; env.CAPSULE_RF023_WRITE_KEY; env.CAPSULE_RF023_WRITE_SECRET;
+        ["Read:capsule-dev-encrypted/encrypted/v1/*"]
+        ) | .[] |= (. + {principalArn: "arn:aws:iam::000000000000:user/encrypted-writer"}))
+      + (rf023("encrypted-repair"; env.CAPSULE_RF024_REPAIR_KEY; env.CAPSULE_RF024_REPAIR_SECRET;
+        ["Read:capsule-dev-encrypted/encrypted/v1/*"]
+        ) | .[] |= (. + {principalArn: "arn:aws:iam::000000000000:user/encrypted-repair"}))
+    )
+    | if env.CAPSULE_OBJECT_BUCKET == "capsule-dev-encrypted" then error("Bucket reservado ao RF023") else . end
+    | [.identities[].credentials[]] as $credentials
+    | if ($credentials | map(.accessKey) | unique | length) != ($credentials | length)
+      or ($credentials | map(.secretKey) | unique | length) != ($credentials | length)
+      then error("Configure credenciais S3 independentes") else . end
+  ' > "$config_dir/s3.json"
   set -- "-s3.config=$config_dir/s3.json"
   unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY CAPSULE_TEMPORARY_VIDEO_ACCESS_KEY_ID CAPSULE_TEMPORARY_VIDEO_SECRET_ACCESS_KEY
   unset CAPSULE_VIDEO_VALIDATION_ACCESS_KEY_ID CAPSULE_VIDEO_VALIDATION_SECRET_ACCESS_KEY
   unset CAPSULE_VIDEO_PROCESSING_ACCESS_KEY_ID CAPSULE_VIDEO_PROCESSING_SECRET_ACCESS_KEY
   unset CAPSULE_VIDEO_ENCRYPTION_ACCESS_KEY_ID CAPSULE_VIDEO_ENCRYPTION_SECRET_ACCESS_KEY
+  unset CAPSULE_RF023_SETUP_KEY CAPSULE_RF023_SETUP_SECRET CAPSULE_RF023_READ_KEY CAPSULE_RF023_READ_SECRET
+  unset CAPSULE_RF023_WRITE_KEY CAPSULE_RF023_WRITE_SECRET CAPSULE_RF024_REPAIR_KEY CAPSULE_RF024_REPAIR_SECRET
 fi
 
 # Somente o S3 é acessível por outros containers. Master, filer e volume

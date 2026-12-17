@@ -1,6 +1,6 @@
 class Capsule < ApplicationRecord
   NONCOMMERCIAL_SCHEMA_VERSIONS = [ 20261212080000, 20261212090000, 20261212100000, 20261213090000, 20261213100000,
-    20261214090000, 20261214100000 ].freeze
+    20261214090000, 20261214100000, 20261214120000, 20261214130000 ].freeze
   STATES = %w[draft published suspended].freeze
   MAX_INTEGER = (2**63) - 1
   EDITABLE_FIELDS = %w[name description opening_date price_cents currency].freeze

@@ -41,6 +41,14 @@ module CapsuleApi
       SQL
       triggers.each { |trigger| stream.puts "  execute #{trigger.inspect}" }
       stream.puts if triggers.any?
+      if @connection.table_exists?("encrypted_objects")
+        stream.puts '  execute Rails.root.join("db/encrypted-object-constraints.sql").read'
+        if @connection.table_exists?("encrypted_storage_controls")
+          stream.puts '  execute Rails.root.join("db/encrypted-integrity-constraints.sql").read'
+          stream.puts %q{  execute "INSERT INTO encrypted_storage_controls(id) VALUES ('primary'), ('secondary'), ('scheduler')"}
+        end
+        stream.puts
+      end
     end
   end
 end

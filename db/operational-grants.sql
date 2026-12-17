@@ -1,7 +1,7 @@
 -- Migration principal. Reapply this allowlist after each schema change.
-REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
-REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
-REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity;
+REVOKE ALL ON ALL ROUTINES IN SCHEMA public FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage, capsule_integrity;
 ALTER DEFAULT PRIVILEGES REVOKE ALL ON ROUTINES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES REVOKE ALL ON SEQUENCES FROM PUBLIC;
@@ -132,9 +132,9 @@ END $$;
 
 -- RF020: revoke both relation and column grants before rebuilding the projection.
 REVOKE ALL (id, capsule_key_parameter_id, wrapped_key, key_identity, kek_id, wrap_algorithm, wrap_format_version, created_at)
-ON capsule_operational_keys FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+ON capsule_operational_keys FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage;
 REVOKE ALL (id, kek_id, kek_check, identity_check)
-ON capsule_key_custody_states FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto;
+ON capsule_key_custody_states FROM PUBLIC, capsule_public, capsule_admin, capsule_worker, capsule_provision, capsule_custody, capsule_crypto, capsule_storage;
 
 -- Routine administration reads only the status projection.
 GRANT SELECT (capsule_key_parameter_id, created_at) ON capsule_operational_keys TO capsule_admin;
@@ -160,3 +160,86 @@ GRANT SELECT (id, state, opening_date) ON capsules TO capsule_crypto;
 GRANT SELECT (id, capsule_id, user_id, status) ON deposits TO capsule_crypto;
 GRANT SELECT ON capsule_key_parameters, capsule_operational_keys, capsule_key_custody_states,
   deposit_videos, deposit_video_processings, deposit_video_approvals, schema_migrations, ar_internal_metadata TO capsule_crypto;
+
+-- RF023: use the existing transactional queue with a dedicated consumption profile.
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  solid_queue_jobs, solid_queue_ready_executions, solid_queue_scheduled_executions, solid_queue_blocked_executions,
+  solid_queue_claimed_executions, solid_queue_failed_executions, solid_queue_pauses, solid_queue_processes,
+  solid_queue_recurring_executions, solid_queue_recurring_tasks TO capsule_storage, capsule_integrity;
+GRANT SELECT, INSERT, UPDATE ON solid_queue_jobs, solid_queue_ready_executions, solid_queue_scheduled_executions TO capsule_crypto;
+DO $$
+DECLARE
+  seq regclass;
+  relation text;
+BEGIN
+  FOR relation IN SELECT tablename FROM pg_catalog.pg_tables WHERE schemaname = 'public' AND tablename IN (
+    'solid_queue_jobs', 'solid_queue_ready_executions', 'solid_queue_scheduled_executions', 'solid_queue_blocked_executions',
+    'solid_queue_claimed_executions', 'solid_queue_failed_executions', 'solid_queue_pauses', 'solid_queue_processes',
+    'solid_queue_recurring_executions', 'solid_queue_recurring_tasks')
+  LOOP
+    seq := pg_get_serial_sequence('public.' || relation, 'id');
+    IF seq IS NOT NULL THEN
+      EXECUTE format('GRANT USAGE ON SEQUENCE %s TO capsule_storage, capsule_integrity', seq);
+      IF relation IN ('solid_queue_jobs', 'solid_queue_ready_executions', 'solid_queue_scheduled_executions') THEN
+        EXECUTE format('GRANT USAGE ON SEQUENCE %s TO capsule_crypto', seq);
+      END IF;
+    END IF;
+  END LOOP;
+END $$;
+
+-- Isolate job rows even though all dispatchers use Solid Queue's shared tables.
+DO $$
+DECLARE
+  relation text;
+BEGIN
+  FOREACH relation IN ARRAY ARRAY['solid_queue_jobs', 'solid_queue_ready_executions',
+    'solid_queue_scheduled_executions', 'solid_queue_blocked_executions', 'solid_queue_pauses',
+    'solid_queue_recurring_tasks']
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', relation);
+    EXECUTE format('DROP POLICY IF EXISTS isolate_replication_queue ON public.%I', relation);
+    EXECUTE format('CREATE POLICY isolate_replication_queue ON public.%I USING (
+      CASE
+        WHEN current_user IN (''capsule_crypto'', ''capsule_storage'') THEN queue_name = ''encrypted_replication''
+        WHEN current_user = ''capsule_integrity'' THEN queue_name IN (''encrypted_integrity'', ''encrypted_integrity_schedule'')
+        ELSE queue_name IS NULL OR queue_name NOT IN (''encrypted_replication'', ''encrypted_integrity'', ''encrypted_integrity_schedule'')
+      END)', relation);
+  END LOOP;
+
+  FOREACH relation IN ARRAY ARRAY['solid_queue_claimed_executions', 'solid_queue_failed_executions',
+    'solid_queue_recurring_executions']
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', relation);
+    EXECUTE format('DROP POLICY IF EXISTS isolate_replication_queue ON public.%I', relation);
+    EXECUTE format('CREATE POLICY isolate_replication_queue ON public.%I USING (
+      EXISTS (SELECT 1 FROM public.solid_queue_jobs j WHERE j.id = job_id))', relation);
+  END LOOP;
+END $$;
+
+GRANT SELECT, INSERT ON encrypted_objects, encrypted_object_replicas, encrypted_object_transfers TO capsule_crypto;
+GRANT SELECT ON encrypted_objects, encrypted_object_replicas, encrypted_object_transfers TO capsule_storage;
+GRANT INSERT ON encrypted_object_transfers TO capsule_storage;
+GRANT UPDATE (state, execution_token, recover_at, updated_at) ON encrypted_objects TO capsule_crypto, capsule_storage;
+GRANT UPDATE (redundancy_verified_at, invalidated_at) ON encrypted_objects TO capsule_storage;
+GRANT UPDATE (state, selected_transfer_id, verified_size, verified_sha256, verified_at, transfer_attempts,
+  last_attempt_at, last_error_code, updated_at) ON encrypted_object_replicas TO capsule_crypto, capsule_storage;
+
+GRANT SELECT (id, capsule_id, user_id, status) ON deposits TO capsule_storage;
+GRANT SELECT (capsule_id, environment, master_id, crypto_version, key_generation) ON capsule_key_parameters TO capsule_storage;
+GRANT SELECT ON deposit_videos, deposit_video_processings, deposit_video_approvals, schema_migrations, ar_internal_metadata TO capsule_storage;
+GRANT EXECUTE ON FUNCTION public.lock_capsule_for_deposit(uuid), public.lock_encrypted_revision(uuid) TO capsule_storage;
+
+-- RF024: the integrity worker sees only envelope metadata and its queue. UPDATE(id) enables row locks;
+-- the RF023 identity trigger rejects any change to the identifier.
+GRANT SELECT ON encrypted_objects, encrypted_object_replicas, encrypted_object_transfers,
+  encrypted_storage_incidents, encrypted_storage_controls, schema_migrations, ar_internal_metadata TO capsule_integrity;
+GRANT UPDATE (id) ON encrypted_objects TO capsule_integrity;
+GRANT INSERT (encrypted_object_replica_id, id, created_at, replaces_transfer_id, replaced_health_state,
+  replaced_observed_size, replaced_observed_sha256) ON encrypted_object_transfers TO capsule_integrity;
+GRANT UPDATE (selected_transfer_id, verified_at, verified_size, verified_sha256, updated_at,
+  health_state, conclusive_state, last_existence_check_at, last_integrity_check_at, last_successful_integrity_check_at,
+  next_existence_check_at, next_integrity_check_at, repair_due_at, dispatch_until, work_token, work_kind, work_until,
+  observed_size, observed_sha256, check_failures, repair_attempts, integrity_error_code)
+  ON encrypted_object_replicas TO capsule_integrity;
+GRANT INSERT, UPDATE ON encrypted_storage_incidents, encrypted_storage_controls TO capsule_integrity;
+GRANT SELECT ON encrypted_storage_incidents, encrypted_storage_controls TO capsule_admin;

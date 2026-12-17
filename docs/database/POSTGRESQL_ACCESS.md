@@ -112,3 +112,13 @@ custódia, depósitos ou filas e não lê dados administrativos nem títulos
 de depósitos. A conexão PostgreSQL separada usa `capsule_nonce_reserve`,
 com permissão para chamar a função de reserva RF021 e sem alteração
 direta dos contadores. [Operação DEV](../operations/CRYPTO_WORKER_DEV.md)
+
+## Preservação RF023
+
+`capsule_crypto` registra envelopes e réplicas, altera as colunas operacionais da réplica primária por RLS e insere candidatos primários. O conjunto de grants Solid Queue para esse papel permite produzir jobs nas tabelas de jobs e execuções prontas/agendadas. A transição final exige colunas reservadas ao papel de replicação.
+
+`capsule_storage` consulta o catálogo, altera somente colunas operacionais e cria candidatos secundários por RLS. Lê atributos de elegibilidade do depósito, identificadores e versões dos parâmetros sintéticos e metadados RF018. Executa as funções restritas de lock da cápsula e revisão. Os grants da Solid Queue habilitam consumo, recuperação e agendamento. As políticas de linha restringem a criação e a consulta de jobs e execuções à fila `encrypted_replication` para os papéis RF023. Registros de heartbeat dos processos Solid Queue são compartilhados. Os papéis operacionais têm restrições de DDL, exclusão do catálogo e acesso a identidades, digests esperados e locais imutáveis. A migração e a preparação S3 são operações separadas. [Grants](../../db/operational-grants.sql)
+
+### Integridade e reparo em DEV e TEST
+
+`capsule_integrity` lê o catálogo RF023, mantém as colunas operacionais de saúde e incidente e insere candidatos quando existe lease corretiva. O grant de coluna na PK do envelope permite lock. O trigger imutável impede alterações de identidade. RLS separa `encrypted_integrity` e `encrypted_integrity_schedule` da fila de replicação e das demais filas. O papel fica sem acesso à custódia, ao vídeo em plaintext e à rede PostgreSQL de nonces. A administração recebe SELECT somente sobre as tabelas de projeção administrativa deste RF. [Operação](../operations/ENCRYPTED_INTEGRITY_DEV.md)

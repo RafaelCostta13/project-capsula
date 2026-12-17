@@ -6,7 +6,7 @@ Nenhum item desta lista deve ser tratado como requisito final sem aprovação. P
 
 | ID | Tema | Decisão/validação necessária | Momento |
 |---|---|---|---|
-| PD-01 | Storage produção | Provedores frios, quantidade de cópias, localização, custos, recuperação, imutabilidade e migração | Pesquisa paralela / F07 |
+| PD-01 | Storage produção | Provedores frios, quantidade de cópias, localização, custos, recuperação, imutabilidade e migração. Avaliar recursos nativos de verificação e recuperação entre storages. [RT-052](TECHNICAL_REVIEW_BACKLOG.md#rt-052--estratégia-de-integridade-em-larga-escala) | Pesquisa paralela / F07 |
 | PD-02 | Pagamentos | Gateway, condições comerciais, checkout, parcelamento, conciliação, webhooks, idempotência, simulador, disputas e pagamentos tardios | Pesquisa paralela / F07 |
 | PD-03 | Reembolsos | Cancelamentos, estornos, direitos do consumidor e tratamento de chargebacks sem exclusão automática | Antes de integração/lançamento |
 | PD-04 | Comunicação | Fornecedores de e-mail/WhatsApp, consentimentos, custos, templates, reenvios e falhas permanentes | F07 |
@@ -18,13 +18,14 @@ Nenhum item desta lista deve ser tratado como requisito final sem aprovação. P
 | PD-10 | Vídeos | WebCodecs vs FFmpeg.wasm, parâmetros finais, tamanho máximo original, codecs, resolução, bitrate e desempenho | F02 |
 | PD-11 | Backup | Ferramenta, armazenamento externo, retenção, RPO/RTO, frequência de restauração e política de backups excluídos | F03 / F09 |
 | PD-12 | Infraestrutura | VPS, redes, VPN, distribuição dos processos, firewall, credenciais, dimensionamento e STAGING | F03 / F09 |
-| PD-13 | Operações | Frequências de integridade, recuperação fria antecipada, retries, alertas, métricas e incidentes | F03 / F05 / F07 |
+| PD-13 | Operações | Frequências definitivas de integridade, priorização, recuperação fria antecipada, retries, alertas, métricas, retenção e gestão de incidentes. Avaliar verificação integral, amostragem e estratégias híbridas e definir a proteção contra habilitação automática da configuração de DEV em produção. [Política DEV do RF024](../operations/ENCRYPTED_INTEGRITY_DEV.md) · [RT-052](TECHNICAL_REVIEW_BACKLOG.md#rt-052--estratégia-de-integridade-em-larga-escala) | F03 / F05 / F07 |
 | PD-14 | Abertura | Ratificar meia-noite America/Sao_Paulo, horário de corte do penúltimo dia, política de pagamentos em trânsito | F03 |
 | PD-15 | Prorrogação/exclusão | Marco dos 30 dias adicionais, repetição, granularidade, autorização em lote, reautenticação, auditoria e compatibilidade legal | F03 / F05 |
 | PD-16 | Conta | Recuperação sem contatos, proteção do código, TOTP, sessões, verificação de idade e alterações sensíveis | F03 |
 | PD-17 | Notificações | Agrupar múltiplos depósitos, eventual supressão de lembretes após download, intervalos de reenvio, envio a todos os e-mails verificados | F03 / F07 |
 | PD-19 | Design | Catálogo, identidade, experiência emocional, detalhes dos indicadores públicos | F04 |
 | PD-20 | Engenharia | Versões exatas, ferramentas de teste, empacotamento offline, contratos e estrutura detalhada de cada repositório | Por fase |
+| PD-21 | Disaster Recovery Kit | Definir kit, instruções offline e comprovação de recuperação, incluindo parâmetros históricos, backups autenticados, continuidade da autoridade de nonces e restauração dos storages | Antes de uso de memórias reais |
 
 ## Decisões aprovadas
 

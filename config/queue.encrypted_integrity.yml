@@ -1,0 +1,9 @@
+workers:
+  - queues: encrypted_integrity_schedule
+    polling_interval: 1
+    threads: 1
+    processes: 1
+  - queues: encrypted_integrity
+    polling_interval: 0.5
+    threads: 1
+    processes: 1
