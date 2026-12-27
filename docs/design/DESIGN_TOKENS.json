@@ -1,0 +1,209 @@
+{
+  "version": "1.0.0",
+  "product": "Projeto Cápsula",
+  "identity": "Digital Ocean",
+  "status": "baseline_visual_aprovada_validacao_tecnica_pendente",
+  "schemaNote": "JSON de referência independente do framework; mapear para tema Tailwind instalado. Escalas nativas são referências, não redefinições. Consultar ACCESSIBILITY.md para combinações válidas.",
+  "color": {
+    "brand": {
+      "deepOcean": "#082D40",
+      "oceanDepth": "#16465D",
+      "digitalAqua": "#46DEC1",
+      "blueMist": "#87A8C5",
+      "oceanFoam": "#E7FAF7",
+      "sunsetPeach": "#FFB38A"
+    },
+    "compositionRatio": {
+      "dominant": 60,
+      "secondary": 30,
+      "accent": 10
+    },
+    "defaultTheme": "dark",
+    "themes": {
+      "dark": {
+        "background": "#082D40",
+        "surface": "#16465D",
+        "surfaceRaised": "#20546B",
+        "textPrimary": "#E7FAF7",
+        "textSecondary": "#BFD8E2",
+        "primary": "#46DEC1",
+        "onPrimary": "#082D40",
+        "primaryHover": "#65E8CF",
+        "primaryPressed": "#2CC1A6",
+        "borderControl": "#7295A8",
+        "borderOnRaised": "#87A8C5",
+        "accentEmotional": "#FFB38A",
+        "success": "#34D399",
+        "warning": "#FBBF24",
+        "error": "#FDA4AF",
+        "info": "#93C5FD",
+        "accentTextOnRaised": "#46DEC1"
+      },
+      "light": {
+        "background": "#E7FAF7",
+        "surface": "#FFFFFF",
+        "surfaceRaised": "#D5EFEC",
+        "textPrimary": "#082D40",
+        "textSecondary": "#45677A",
+        "primary": "#007E74",
+        "onPrimary": "#FFFFFF",
+        "primaryHover": "#006D65",
+        "primaryPressed": "#005A53",
+        "borderControl": "#56788A",
+        "borderOnRaised": "#56788A",
+        "accentEmotional": "#A54C23",
+        "success": "#047857",
+        "warning": "#875300",
+        "error": "#BE123C",
+        "info": "#1D4ED8",
+        "accentTextOnRaised": "#006D65"
+      }
+    },
+    "destructive": {
+      "background": "#BE123C",
+      "foreground": "#FFFFFF"
+    },
+    "originalSemanticIcons": {
+      "error": "#FB7185",
+      "info": "#60A5FA"
+    }
+  },
+  "typography": {
+    "family": {
+      "display": [
+        "League Spartan",
+        "system-ui",
+        "sans-serif"
+      ],
+      "interface": [
+        "Manrope",
+        "system-ui",
+        "sans-serif"
+      ]
+    },
+    "styles": {
+      "display": {
+        "family": "display",
+        "weight": 900,
+        "desktop": "4rem",
+        "mobile": "2.75rem",
+        "lineHeight": 1.05
+      },
+      "h1": {
+        "family": "display",
+        "weight": 800,
+        "desktop": "3rem",
+        "mobile": "2.25rem",
+        "lineHeight": 1.15
+      },
+      "h2": {
+        "family": "display",
+        "weight": 700,
+        "desktop": "2.25rem",
+        "mobile": "1.75rem",
+        "lineHeight": 1.2
+      },
+      "h3": {
+        "family": "display",
+        "weight": 600,
+        "desktop": "1.75rem",
+        "mobile": "1.5rem",
+        "lineHeight": 1.25
+      },
+      "h4": {
+        "family": "display",
+        "weight": 600,
+        "desktop": "1.375rem",
+        "mobile": "1.25rem",
+        "lineHeight": 1.3
+      },
+      "body": {
+        "family": "interface",
+        "weight": 400,
+        "desktop": "1rem",
+        "mobile": "1rem",
+        "lineHeight": 1.6
+      },
+      "bodySmall": {
+        "family": "interface",
+        "weight": 400,
+        "desktop": "0.875rem",
+        "mobile": "0.875rem",
+        "lineHeight": 1.5
+      },
+      "label": {
+        "family": "interface",
+        "weight": 600,
+        "desktop": "0.875rem",
+        "mobile": "0.875rem",
+        "lineHeight": 1.4
+      },
+      "button": {
+        "family": "interface",
+        "weight": 700,
+        "desktop": "0.875rem",
+        "mobile": "0.875rem",
+        "lineHeight": 1.25
+      },
+      "caption": {
+        "family": "interface",
+        "weight": 500,
+        "desktop": "0.75rem",
+        "mobile": "0.75rem",
+        "lineHeight": 1.5
+      }
+    }
+  },
+  "nativeReferences": {
+    "spacing": {
+      "unit": "0.25rem",
+      "iconAndText": "gap-2",
+      "buttonGroup": "gap-3",
+      "fieldGroup": "gap-4",
+      "cardPadding": "p-6",
+      "cardGap": "gap-6",
+      "sectionGap": "gap-12",
+      "commercialSectionGap": "gap-24",
+      "mobileMargin": "px-4",
+      "desktopMargin": "px-8"
+    },
+    "radius": {
+      "input": "rounded-lg",
+      "button": "rounded-lg",
+      "adminCard": "rounded-xl",
+      "commercialCard": "rounded-2xl",
+      "modal": "rounded-2xl",
+      "banner": "rounded-3xl",
+      "pill": "rounded-full"
+    },
+    "breakpoints": {
+      "sm": "40rem",
+      "md": "48rem",
+      "lg": "64rem",
+      "xl": "80rem",
+      "2xl": "96rem"
+    },
+    "layout": {
+      "header": "h-16",
+      "sidebarExpanded": "w-64",
+      "sidebarCollapsed": "w-16",
+      "adminMain": "p-6"
+    },
+    "buttonHeight": {
+      "sm": "h-8",
+      "md": "h-10",
+      "lg": "h-12",
+      "xl": "h-14",
+      "preferredTouch": "min-h-11"
+    },
+    "motionDurationMs": {
+      "immediate": 75,
+      "fast": 150,
+      "normal": 200,
+      "navigation": 300,
+      "special": 500,
+      "emotional": 700,
+      "opening": 1000
+    }
+  }
+}

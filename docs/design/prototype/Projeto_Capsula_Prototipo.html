@@ -1,0 +1,554 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>Projeto Cápsula — Design Studio · Protótipo v1.0</title><style>/*! tailwindcss v4.1.10 | MIT License | https://tailwindcss.com */
+@layer properties;
+:root, :host {
+  --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+    'Noto Color Emoji';
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+  --spacing: 0.25rem;
+  --container-lg: 32rem;
+  --container-3xl: 48rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+  --text-lg: 1.125rem;
+  --text-lg--line-height: calc(1.75 / 1.125);
+  --text-xl: 1.25rem;
+  --text-xl--line-height: calc(1.75 / 1.25);
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: calc(2 / 1.5);
+  --text-4xl: 2.25rem;
+  --text-4xl--line-height: calc(2.5 / 2.25);
+  --text-7xl: 4.5rem;
+  --text-7xl--line-height: 1;
+  --font-weight-bold: 700;
+  --font-weight-black: 900;
+  --default-font-family: var(--font-sans);
+  --default-mono-font-family: var(--font-mono);
+}
+*, ::after, ::before, ::backdrop, ::file-selector-button {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+}
+html, :host {
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  tab-size: 4;
+  font-family: var(--default-font-family, ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji');
+  font-feature-settings: var(--default-font-feature-settings, normal);
+  font-variation-settings: var(--default-font-variation-settings, normal);
+  -webkit-tap-highlight-color: transparent;
+}
+hr {
+  height: 0;
+  color: inherit;
+  border-top-width: 1px;
+}
+abbr:where([title]) {
+  -webkit-text-decoration: underline dotted;
+  text-decoration: underline dotted;
+}
+h1, h2, h3, h4, h5, h6 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+a {
+  color: inherit;
+  -webkit-text-decoration: inherit;
+  text-decoration: inherit;
+}
+b, strong {
+  font-weight: bolder;
+}
+code, kbd, samp, pre {
+  font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace);
+  font-feature-settings: var(--default-mono-font-feature-settings, normal);
+  font-variation-settings: var(--default-mono-font-variation-settings, normal);
+  font-size: 1em;
+}
+small {
+  font-size: 80%;
+}
+sub, sup {
+  font-size: 75%;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+sub {
+  bottom: -0.25em;
+}
+sup {
+  top: -0.5em;
+}
+table {
+  text-indent: 0;
+  border-color: inherit;
+  border-collapse: collapse;
+}
+:-moz-focusring {
+  outline: auto;
+}
+progress {
+  vertical-align: baseline;
+}
+summary {
+  display: list-item;
+}
+ol, ul, menu {
+  list-style: none;
+}
+img, svg, video, canvas, audio, iframe, embed, object {
+  display: block;
+  vertical-align: middle;
+}
+img, video {
+  max-width: 100%;
+  height: auto;
+}
+button, input, select, optgroup, textarea, ::file-selector-button {
+  font: inherit;
+  font-feature-settings: inherit;
+  font-variation-settings: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  border-radius: 0;
+  background-color: transparent;
+  opacity: 1;
+}
+:where(select:is([multiple], [size])) optgroup {
+  font-weight: bolder;
+}
+:where(select:is([multiple], [size])) optgroup option {
+  padding-inline-start: 20px;
+}
+::file-selector-button {
+  margin-inline-end: 4px;
+}
+::placeholder {
+  opacity: 1;
+}
+@supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+  ::placeholder {
+    color: currentcolor;
+    @supports (color: color-mix(in lab, red, red)) {
+      color: color-mix(in oklab, currentcolor 50%, transparent);
+    }
+  }
+}
+textarea {
+  resize: vertical;
+}
+::-webkit-search-decoration {
+  -webkit-appearance: none;
+}
+::-webkit-date-and-time-value {
+  min-height: 1lh;
+  text-align: inherit;
+}
+::-webkit-datetime-edit {
+  display: inline-flex;
+}
+::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+}
+::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
+  padding-block: 0;
+}
+:-moz-ui-invalid {
+  box-shadow: none;
+}
+button, input:where([type='button'], [type='reset'], [type='submit']), ::file-selector-button {
+  appearance: button;
+}
+::-webkit-inner-spin-button, ::-webkit-outer-spin-button {
+  height: auto;
+}
+[hidden]:where(:not([hidden='until-found'])) {
+  display: none !important;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+.absolute {
+  position: absolute;
+}
+.mt-1 {
+  margin-top: calc(var(--spacing) * 1);
+}
+.mt-2 {
+  margin-top: calc(var(--spacing) * 2);
+}
+.mt-3 {
+  margin-top: calc(var(--spacing) * 3);
+}
+.mt-4 {
+  margin-top: calc(var(--spacing) * 4);
+}
+.mt-5 {
+  margin-top: calc(var(--spacing) * 5);
+}
+.mt-6 {
+  margin-top: calc(var(--spacing) * 6);
+}
+.mt-7 {
+  margin-top: calc(var(--spacing) * 7);
+}
+.mt-auto {
+  margin-top: auto;
+}
+.mb-1 {
+  margin-bottom: calc(var(--spacing) * 1);
+}
+.mb-2 {
+  margin-bottom: calc(var(--spacing) * 2);
+}
+.mb-3 {
+  margin-bottom: calc(var(--spacing) * 3);
+}
+.mb-5 {
+  margin-bottom: calc(var(--spacing) * 5);
+}
+.mb-6 {
+  margin-bottom: calc(var(--spacing) * 6);
+}
+.ml-2 {
+  margin-left: calc(var(--spacing) * 2);
+}
+.block {
+  display: block;
+}
+.flex {
+  display: flex;
+}
+.grid {
+  display: grid;
+}
+.hidden {
+  display: none;
+}
+.table {
+  display: table;
+}
+.min-h-screen {
+  min-height: 100vh;
+}
+.max-w-3xl {
+  max-width: var(--container-3xl);
+}
+.max-w-lg {
+  max-width: var(--container-lg);
+}
+.min-w-0 {
+  min-width: calc(var(--spacing) * 0);
+}
+.flex-1 {
+  flex: 1;
+}
+.transform {
+  transform: var(--tw-rotate-x,) var(--tw-rotate-y,) var(--tw-rotate-z,) var(--tw-skew-x,) var(--tw-skew-y,);
+}
+.grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.flex-col {
+  flex-direction: column;
+}
+.flex-wrap {
+  flex-wrap: wrap;
+}
+.items-center {
+  align-items: center;
+}
+.justify-between {
+  justify-content: space-between;
+}
+.justify-end {
+  justify-content: flex-end;
+}
+.gap-1 {
+  gap: calc(var(--spacing) * 1);
+}
+.gap-2 {
+  gap: calc(var(--spacing) * 2);
+}
+.gap-3 {
+  gap: calc(var(--spacing) * 3);
+}
+.gap-4 {
+  gap: calc(var(--spacing) * 4);
+}
+.gap-5 {
+  gap: calc(var(--spacing) * 5);
+}
+.gap-6 {
+  gap: calc(var(--spacing) * 6);
+}
+.self-start {
+  align-self: flex-start;
+}
+.overflow-hidden {
+  overflow: hidden;
+}
+.p-3 {
+  padding: calc(var(--spacing) * 3);
+}
+.p-4 {
+  padding: calc(var(--spacing) * 4);
+}
+.p-5 {
+  padding: calc(var(--spacing) * 5);
+}
+.p-6 {
+  padding: calc(var(--spacing) * 6);
+}
+.px-3 {
+  padding-inline: calc(var(--spacing) * 3);
+}
+.px-4 {
+  padding-inline: calc(var(--spacing) * 4);
+}
+.py-3 {
+  padding-block: calc(var(--spacing) * 3);
+}
+.py-10 {
+  padding-block: calc(var(--spacing) * 10);
+}
+.pt-4 {
+  padding-top: calc(var(--spacing) * 4);
+}
+.text-center {
+  text-align: center;
+}
+.text-2xl {
+  font-size: var(--text-2xl);
+  line-height: var(--tw-leading, var(--text-2xl--line-height));
+}
+.text-4xl {
+  font-size: var(--text-4xl);
+  line-height: var(--tw-leading, var(--text-4xl--line-height));
+}
+.text-7xl {
+  font-size: var(--text-7xl);
+  line-height: var(--tw-leading, var(--text-7xl--line-height));
+}
+.text-lg {
+  font-size: var(--text-lg);
+  line-height: var(--tw-leading, var(--text-lg--line-height));
+}
+.text-sm {
+  font-size: var(--text-sm);
+  line-height: var(--tw-leading, var(--text-sm--line-height));
+}
+.text-xl {
+  font-size: var(--text-xl);
+  line-height: var(--tw-leading, var(--text-xl--line-height));
+}
+.text-xs {
+  font-size: var(--text-xs);
+  line-height: var(--tw-leading, var(--text-xs--line-height));
+}
+.font-black {
+  --tw-font-weight: var(--font-weight-black);
+  font-weight: var(--font-weight-black);
+}
+.font-bold {
+  --tw-font-weight: var(--font-weight-bold);
+  font-weight: var(--font-weight-bold);
+}
+.break-all {
+  word-break: break-all;
+}
+.outline {
+  outline-style: var(--tw-outline-style);
+  outline-width: 1px;
+}
+.sm\:grid-cols-2 {
+  @media (width >= 40rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.md\:inline-flex {
+  @media (width >= 48rem) {
+    display: inline-flex;
+  }
+}
+.md\:grid-cols-2 {
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.md\:grid-cols-3 {
+  @media (width >= 48rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.md\:px-6 {
+  @media (width >= 48rem) {
+    padding-inline: calc(var(--spacing) * 6);
+  }
+}
+.lg\:grid-cols-2 {
+  @media (width >= 64rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.lg\:grid-cols-3 {
+  @media (width >= 64rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.lg\:grid-cols-\[1fr_320px\] {
+  @media (width >= 64rem) {
+    grid-template-columns: 1fr 320px;
+  }
+}
+.xl\:grid-cols-3 {
+  @media (width >= 80rem) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.xl\:grid-cols-4 {
+  @media (width >= 80rem) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@property --tw-rotate-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-rotate-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-rotate-z {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-skew-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-skew-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-outline-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-rotate-x: initial;
+      --tw-rotate-y: initial;
+      --tw-rotate-z: initial;
+      --tw-skew-x: initial;
+      --tw-skew-y: initial;
+      --tw-font-weight: initial;
+      --tw-outline-style: solid;
+    }
+  }
+}
+
+:root{--bg:#082D40;--surface:#16465D;--raised:#20546B;--text:#E7FAF7;--muted:#BFD8E2;--accent:#46DEC1;--on:#082D40;--line:#7295A8;--subtle:#ffffff1c;--peach:#FFB38A;--success:#34D399;--warning:#FBBF24;--danger:#FDA4AF;--info:#93C5FD;--shadow:0 12px 32px #031b2826;color-scheme:dark}html.light{--bg:#E7FAF7;--surface:#fff;--raised:#D5EFEC;--text:#082D40;--muted:#45677A;--accent:#007E74;--on:#fff;--line:#56788A;--subtle:#082d4020;--peach:#A54C23;--success:#047857;--warning:#875300;--danger:#BE123C;--info:#1D4ED8;--shadow:0 12px 32px #082d4010;color-scheme:light}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font: 400 15px/1.6 Manrope,system-ui,-apple-system,'Segoe UI',sans-serif}h1,h2,h3,h4,.display,.metric{font-family:'League Spartan',Manrope,system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.08;letter-spacing:-.035em;font-weight:800}h1{font-size:clamp(36px,5vw,64px)}h2{font-size:clamp(26px,3vw,38px)}h3{font-size:22px}p{margin:0}a{color:inherit;text-decoration:none}button,input,select,textarea{font:inherit}button,a,input,select,textarea{outline-offset:4px}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}button{transition:background .15s,color .15s,transform .15s}button:active:not(:disabled){transform:translateY(1px)}.surface{background:var(--surface);border:1px solid var(--subtle);border-radius:16px}.panel{background:var(--surface);border:1px solid var(--subtle);border-radius:12px;padding:24px}.muted{color:var(--muted)}.accent{color:var(--accent)}.peach{color:var(--peach)}.eyebrow{font-size:11px;letter-spacing:.17em;font-weight:800;color:var(--accent);text-transform:uppercase}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 18px;border:1px solid transparent;border-radius:8px;font-weight:700;font-size:14px;white-space:normal;text-align:center}.btn.primary{background:var(--accent);color:var(--on)}.btn.primary:hover{filter:brightness(1.08)}.btn.secondary{background:var(--surface);border-color:var(--line);color:var(--text)}.btn.outline{background:transparent;border-color:var(--accent);color:var(--accent)}.btn.ghost{background:transparent;color:var(--text)}.btn.ghost:hover,.navitem:hover{background:var(--subtle)}.btn.danger{background:#BE123C;color:#fff}.btn.small{min-height:36px;padding:6px 12px;font-size:13px}.icon{width:20px;height:20px;display:inline-block;vertical-align:middle;flex-shrink:0}.icon.small{width:16px;height:16px}.wrap{width:min(1184px,100% - 48px);margin:auto}.header{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--subtle)}.brand{display:flex;gap:10px;align-items:center;font-size:21px;font-weight:850;letter-spacing:-.04em;white-space:nowrap}.brand-mark{width:34px;height:34px;color:var(--accent);border:1px solid var(--accent);border-radius:10px;display:grid;place-items:center}.navitem{padding:10px 12px;display:flex;align-items:center;gap:9px;border-radius:8px;font-size:14px;font-weight:650;color:var(--muted);min-height:44px}.navitem.active{background:var(--accent);color:var(--on)}.demo{background:var(--surface);border-bottom:1px solid var(--subtle);font-size:11px;padding:7px 0;color:var(--muted)}.demo button{font-size:11px;text-decoration:underline;text-underline-offset:3px;color:var(--text);padding:2px 6px}.hero{padding:80px 0 64px;display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}.hero h1{font-size:clamp(48px,7vw,96px);line-height:.94;letter-spacing:-.065em}.hero-art{aspect-ratio:1.1;position:relative;overflow:hidden;border-radius:24px;background:var(--surface);border:1px solid var(--subtle);display:grid;place-items:center}.hero-art svg{width:100%;height:100%}.art-label{position:absolute;bottom:20px;left:22px;right:22px;display:flex;justify-content:space-between;color:var(--muted);font-size:11px;letter-spacing:.13em}.capsule-card{overflow:hidden;display:flex;flex-direction:column}.cover{position:relative;min-height:160px;overflow:hidden;display:grid;place-items:center;background:var(--bg)}.cover svg{position:absolute;width:100%;height:100%;opacity:.75}.cover .year{font-weight:900;font-size:clamp(54px,8vw,84px);position:relative;letter-spacing:-.07em;line-height:1}.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;border-radius:99px;padding:4px 10px;border:1px solid color-mix(in srgb,var(--tone,var(--accent)) 35%,transparent);color:var(--tone,var(--accent));background:color-mix(in srgb,var(--tone,var(--accent)) 9%,transparent);white-space:normal}.dot{width:7px;height:7px;background:currentColor;border-radius:99px}.success{--tone:var(--success)}.warning{--tone:var(--warning)}.danger-tone{--tone:var(--danger)}.info{--tone:var(--info)}.field{display:grid;gap:6px;min-width:0}.field label{font-weight:700;font-size:14px}.field input,.field select,.field textarea,select.control,input.control{width:100%;min-height:44px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px 12px}.field input::placeholder,.field textarea::placeholder{color:var(--muted);opacity:.85}.field small,.hint{color:var(--muted);font-size:12px}.check{display:flex;align-items:flex-start;gap:10px;font-size:14px}.check input{margin-top:5px;accent-color:var(--accent);width:18px;height:18px;flex-shrink:0}.divider{border-top:1px solid var(--subtle)}.section{padding:48px 0}.page{padding:40px 0 64px;min-height:65vh}.narrow{max-width:760px;margin-inline:auto}.auth{max-width:520px;margin-inline:auto}.notice{border:1px solid var(--subtle);border-left:3px solid var(--accent);padding:14px 16px;border-radius:8px;background:var(--surface);font-size:14px;display:flex;gap:10px;align-items:flex-start}.notice.warn{border-left-color:var(--warning)}.notice.error{border-left-color:var(--danger)}.steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:0 0 28px}.step{text-align:center;font-size:11px;color:var(--muted)}.step i{font-style:normal;display:grid;place-items:center;margin:0 auto 6px;width:32px;height:32px;border-radius:50%;border:1px solid var(--line);font-weight:700}.step.done i,.step.current i{background:var(--accent);color:var(--on);border-color:var(--accent)}.step.current{color:var(--accent);font-weight:800}.sidebar{width:256px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--subtle);padding:20px 14px;position:sticky;top:0;height:calc(100vh - 104px);overflow:auto}.sidebar.compact{width:72px}.sidebar.compact .navitem span,.sidebar.compact .group-label{display:none}.sidebar.compact .navitem{justify-content:center}.admin-main{min-width:0;flex:1;padding:32px;max-width:1500px}.admin-h1{font-size:36px}.table-scroll{overflow:auto;border-radius:12px;border:1px solid var(--subtle)}table{border-collapse:collapse;width:100%;min-width:590px;text-align:left;font-size:13px}th{background:var(--raised);font-weight:750;color:var(--text)}td,th{padding:14px 16px;border-bottom:1px solid var(--subtle);vertical-align:middle}tbody tr:hover{background:var(--subtle)}.metric{font-size:36px;font-weight:850;font-variant-numeric:tabular-nums}.footer{border-top:1px solid var(--subtle);background:var(--surface);padding:36px 0}.tabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--subtle);padding-bottom:8px}.tab{padding:8px 12px;border-radius:8px;color:var(--muted);font-weight:700;font-size:13px}.tab.active{background:var(--accent);color:var(--on)}.dropzone{border:1.5px dashed var(--line);border-radius:12px;padding:36px 16px;text-align:center;background:var(--bg)}.track{height:8px;background:var(--bg);border-radius:99px;overflow:hidden}.track span{display:block;background:var(--accent);height:100%;transition:width .25s}.media{aspect-ratio:16/9;background:#041D2B;display:grid;place-items:center;border-radius:12px;color:#E7FAF7;overflow:hidden}.media video{height:100%;width:100%;object-fit:contain}.media-art{width:100%;height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 70% 30%,#20546B,#041D2B 70%)}.mobile-nav{display:none}.desktop-nav{display:flex}.mobile-menu{display:none}.toast{position:fixed;bottom:24px;right:24px;z-index:100;background:var(--raised);border:1px solid var(--line);padding:14px 18px;border-radius:12px;box-shadow:var(--shadow);max-width:min(400px,calc(100vw - 48px));display:flex;gap:10px;align-items:center}dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(480px,calc(100vw - 32px));max-height:85vh;overflow:auto;box-shadow:var(--shadow)}dialog::backdrop{background:#03141dc7}summary{cursor:pointer;font-weight:700;padding:14px 0}details{border-bottom:1px solid var(--subtle)}details p{padding:0 0 15px;color:var(--muted)}.skip{position:fixed;top:-80px;left:12px;z-index:100;background:var(--accent);color:var(--on);padding:12px;border-radius:8px}.skip:focus{top:8px}.count{background:var(--bg);padding:14px 8px;border-radius:8px;text-align:center}.count strong{display:block;font-size:32px;font-variant-numeric:tabular-nums;line-height:1.2}.chart{height:160px;display:flex;align-items:flex-end;gap:14px;padding-top:12px}.bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px;min-width:0}.bar span{display:block;width:min(38px,90%);border-radius:5px 5px 0 0;background:var(--accent)}.bar small{font-size:11px;color:var(--muted)}.hidden-force{display:none!important}.mono{font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}.screen-title{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:24px}.timeline{border-left:2px solid var(--line);padding-left:20px;margin-left:8px;display:grid;gap:18px}.timeline>div{position:relative}.timeline>div:before{content:'';position:absolute;left:-27px;top:6px;width:12px;height:12px;border-radius:100%;background:var(--accent);border:2px solid var(--surface)}.mobile-only{display:none} @media(max-width:1023px){.sidebar{width:220px}.admin-main{padding:24px}.hero{gap:24px;padding:48px 0}.desktop-nav .navitem{padding:8px}.wrap{width:min(1184px,100% - 32px)}}@media(max-width:767px){.hero{grid-template-columns:1fr;padding:42px 0}.hero h1{font-size:clamp(48px,12vw,72px)}.hero-art{aspect-ratio:1.4}.desktop-nav{display:none}.mobile-menu{display:block}.mobile-only{display:block}.mobile-nav{display:flex;position:fixed;bottom:0;left:0;right:0;background:var(--surface);border-top:1px solid var(--subtle);z-index:30;justify-content:space-around;padding:6px 6px max(6px,env(safe-area-inset-bottom));}.mobile-nav a{font-size:11px;display:grid;justify-items:center;gap:3px;padding:7px;min-width:54px;color:var(--muted)}.mobile-nav a.active{color:var(--accent);font-weight:800}body.customer{padding-bottom:76px}.section{padding:32px 0}.page{padding:26px 0 44px}.panel{padding:16px}.sidebar{position:fixed;z-index:40;top:0;bottom:0;height:100%;width:256px!important;box-shadow:var(--shadow);display:none}.sidebar.open{display:block}.sidebar.compact .navitem span,.sidebar.compact .group-label{display:block}.sidebar.compact .navitem{justify-content:flex-start}.admin-main{padding:18px}.steps{gap:4px}.step{font-size:10px;overflow-wrap:anywhere}.step i{width:27px;height:27px}.demo .wrap{gap:5px}.demo .demo-text{font-size:10px}.toast{bottom:88px}.brand{font-size:18px}.admin-h1{font-size:30px}}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style></head><body><a href="#main" class="skip" id="skip">Pular para o conteúdo</a><div id="app"></div><dialog id="modal" aria-labelledby="modal-title"></dialog><div id="notifications" role="status" aria-live="polite"></div><script>
+'use strict';
+const $=s=>document.querySelector(s);const icons={arrow:'M5 12h14m-6-6 6 6-6 6',back:'M19 12H5m6-6-6 6 6 6',home:'M3 10l9-7 9 7v10H3z M9 20v-7h6v7',layers:'M12 3 2 8l10 5 10-5-10-5z M2 12l10 5 10-5 M2 16l10 5 10-5',lock:'M7 10V7a5 5 0 0 1 10 0v3 M5 10h14v11H5z M12 14v3',unlock:'M7 10V7a5 5 0 0 1 10-1 M5 10h14v11H5z M12 14v3',user:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2a8 8 0 0 1 16 0v2',calendar:'M4 6h16v15H4z M8 3v6m8-6v6M4 11h16',menu:'M4 6h16M4 12h16M4 18h16',sun:'M12 4v2m0 12v2M4 12h2m12 0h2M6.3 6.3l1.4 1.4m8.6 8.6 1.4 1.4m0-11.4-1.4 1.4m-8.6 8.6-1.4 1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',moon:'M20 15.5A9 9 0 0 1 8.5 4 9 9 0 1 0 20 15.5z',check:'m5 12 4 4L19 6',shield:'M12 3 3 7v5c0 5 4 8 9 10 5-2 9-5 9-10V7z M8 12l3 3 5-6',video:'M3 5h14v14H3z M17 10l4-3v10l-4-3',play:'m9 5 11 7-11 7z',upload:'M12 16V3m-5 5 5-5 5 5 M4 16v5h16v-5',credit:'M3 5h18v14H3z M3 10h18m-14 5h4',bell:'M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 20h4',info:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 11v6m0-10v1',warning:'M12 3 2 21h20z M12 9v5m0 3v1',search:'M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M15 15l6 6',dashboard:'M3 3h8v8H3z M13 3h8v8h-8z M3 13h8v8H3z M13 13h8v8h-8z',db:'M3 6c0-4 18-4 18 0v12c0 4-18 4-18 0z M3 6c0 4 18 4 18 0 M3 12c0 4 18 4 18 0',users:'M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M2 21v-2a7 7 0 0 1 14 0v2 M17 5a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6',activity:'M2 12h5l3-8 4 16 3-8h5',trash:'M3 6h18M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7m4-7v7',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2',close:'M6 6l12 12M18 6 6 18',download:'M12 3v13m-5-5 5 5 5-5 M4 17v4h16v-4',clock:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 3',mail:'M3 5h18v14H3z M3 5l9 8 9-8',plus:'M12 4v16M4 12h16',eye:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',logout:'M10 4H4v16h6m4-12 5 4-5 4m-5-4h10',file:'M5 3h10l4 4v14H5z M14 3v5h5 M8 13h8m-8 4h8'};
+const I=(name,small=false)=>`<svg aria-hidden="true" class="icon${small?' small':''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name]||icons.info}"/></svg>`;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const brl=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});const fmt=d=>d.split('-').reverse().join('/');const now='2026-12-15';const initialCaps=[{id:'2030',name:'Horizonte 2030',year:2030,date:'2030-01-01',price:29.9,count:1284,status:'Ativa',desc:'Uma mensagem para quem você será na próxima década.'},{id:'2035',name:'Além de 2035',year:2035,date:'2035-01-01',price:49.9,count:846,status:'Ativa',desc:'Deixe seus sonhos atravessarem o tempo.'},{id:'2040',name:'Amanhã 2040',year:2040,date:'2040-01-01',price:69.9,count:326,status:'Ativa',desc:'Uma pequena parte do presente, para um futuro distante.'},{id:'2026',name:'Memórias 2026',year:2026,date:'2026-12-01',price:19.9,count:182,status:'Aberta',desc:'O momento de reencontrar sua história.'},{id:'draft',name:'Projeto 2045',year:2045,date:'2045-01-01',price:0,count:0,status:'Rascunho',desc:'Configuração administrativa pendente.'}];
+const initialMem=[{id:'DEP-000184',title:'Para meu eu do futuro',cap:'2030',status:'Selada',payment:'Confirmado',pres:'Verificada',created:'2026-12-15'},{id:'DEP-000183',title:'Os sonhos de hoje',cap:'2035',status:'Selada',payment:'Confirmado',pres:'Verificada',created:'2026-12-14'},{id:'DEP-000182',title:'O início da minha história',cap:'2026',status:'Disponível',payment:'Confirmado',pres:'Verificada',created:'2025-12-10',until:'2027-03-01'},{id:'DEP-000181',title:'Uma lembrança antiga',cap:'2026',status:'Expirada',payment:'Confirmado',pres:'Verificada',created:'2025-01-10',until:'2026-11-30'}];
+const state={caps:structuredClone(initialCaps),mem:structuredClone(initialMem),customer:false,admin:false,theme:'dark',selected:'2030',checkout:{step:0,approved:false,preserved:false,paid:false,method:'pix',title:'',message:'',demo:true},contact:['ana@example.test','ana.alternativo@example.test'],whatsapp:'(11) 90000-0000',name:'Ana',verified:false,filter:'Todos',search:'',page:1,adminFilter:'Todos',adminSearch:'',adminPage:1,adminCompact:false,adminMenu:false,webMenu:false,audit:[],toasts:[],videoUrl:null,videoName:'',videoDuration:null};
+const cap=id=>state.caps.find(c=>c.id===id)||state.caps[0];const mem=id=>state.mem.find(m=>m.id===id);const chip=(label,tone='')=>`<span class="chip ${tone}"><span class="dot"></span>${esc(label)}</span>`;const tone=s=>['Selada','Confirmado','Verificada','Operacional','Entregue','Ativa','Autorizada','Concluído'].includes(s)?'success':['Pendente','Expirada','Em conciliação','Suspensa','Aguardando autorização'].includes(s)?'warning':['Falha','Recusado','Excluída'].includes(s)?'danger-tone':'info';
+const button=(text,route,style='primary',icon='')=>`<a class="btn ${style}" href="#${route}">${icon?I(icon):''}${esc(text)}</a>`;const action=(text,a,style='primary',icon='',extra='')=>`<button type="button" class="btn ${style}" data-act="${a}" ${extra}>${icon?I(icon):''}${esc(text)}</button>`;const field=(label,name,type='text',value='',attrs='')=>`<div class="field"><label for="${name}">${label}</label><input id="${name}" name="${name}" type="${type}" value="${esc(value)}" ${attrs}></div>`;const area=(label,name,value='')=>`<div class="field"><label for="${name}">${label}</label><textarea id="${name}" name="${name}" rows="3">${esc(value)}</textarea></div>`;const notice=(text,kind='')=>`<div class="notice ${kind}">${I(kind==='warn'?'warning':'info')}<div>${text}</div></div>`;const title=(ey,h,desc='',right='')=>`<div class="screen-title"><div><div class="eyebrow mb-2">${ey}</div><h1 class="${isAdmin()?'admin-h1':''}">${h}</h1>${desc?`<p class="muted mt-2">${desc}</p>`:''}</div>${right}</div>`;
+const route=()=>location.hash.replace(/^#/,'')||'/';const isAdmin=()=>route().startsWith('/admin');const nav=(r)=>{location.hash=r;if(route()===r)render()};const link=(label,r,icon='',active=false)=>`<a href="#${r}" class="navitem ${active?'active':''}" ${active?'aria-current="page"':''}>${icon?I(icon):''}<span>${label}</span></a>`;
+const brand=()=>`<a href="#${isAdmin()?'/admin':'/'}" class="brand"><span class="brand-mark" aria-hidden="true">${I('layers')}</span><span>Projeto Cápsula${isAdmin()?'<span class="muted text-xs ml-2">ADMIN</span>':''}</span></a>`;
+const demo=()=>`<div class="demo"><div class="wrap flex flex-wrap items-center justify-between gap-2"><span class="demo-text">DESIGN STUDIO / V1.0 · AMBIENTE FICTÍCIO · 15 DEZ 2026</span><div class="flex items-center gap-2"><button data-act="switch-web">Web</button><button data-act="switch-admin">Admin</button><button data-act="reset">Reiniciar dados</button></div></div></div>`;
+const themeBtn=()=>`<button class="btn ghost small" data-act="theme" aria-label="Alternar tema">${I(state.theme==='dark'?'sun':'moon')}</button>`;
+function header(){const r=route();return `${demo()}<header class="header"><div class="wrap flex items-center justify-between gap-3 py-3">${brand()}<nav aria-label="Navegação principal" class="desktop-nav items-center gap-1">${link('Início','/','',r==='/')}${link('Explorar','/catalogo','',r.startsWith('/catalogo'))}${state.customer?link('Minhas memórias','/memorias','',r.startsWith('/memorias')):link('Como funciona','/como-funciona','',r==='/como-funciona')}</nav><div class="flex items-center gap-2">${themeBtn()}${state.customer?`<a href="#/notificacoes" class="btn ghost small" aria-label="Notificações">${I('bell')}</a><a class="btn secondary small desktop-nav" href="#/perfil">${I('user')} ${esc(state.name)}</a>`:button('Entrar','/login','outline') }<button class="btn ghost small mobile-menu" data-act="web-menu" aria-label="Menu" aria-expanded="${state.webMenu}">${I('menu')}</button></div></div>${state.webMenu?`<nav class="wrap py-3 grid gap-1 mobile-only" aria-label="Menu mobile">${link('Início','/','home')}${link('Explorar','/catalogo','layers')}${link('Como funciona','/como-funciona','info')}${state.customer?link('Minhas memórias','/memorias','lock')+link('Perfil','/perfil','user'):link('Criar conta','/cadastro','user')}</nav>`:''}</header>`}
+function footer(){return `<footer class="footer"><div class="wrap grid gap-6 md:grid-cols-3"><div>${brand()}<p class="muted text-sm mt-3">Uma parte do presente para o seu futuro.</p></div><div class="grid gap-2 text-sm"><strong>Explore</strong><a href="#/catalogo">Catálogo de cápsulas</a><a href="#/como-funciona">Como funciona</a><a href="#/ajuda">Perguntas frequentes</a></div><div class="grid gap-2 text-sm"><strong>Informações</strong><a href="#/privacidade">Privacidade (conceito)</a><a href="#/termos">Termos (conceito)</a><span class="muted">Nome comercial e marca em definição.</span></div></div></footer>`}
+function mobileNav(){return state.customer?`<nav class="mobile-nav" aria-label="Navegação inferior">${[['Início','/conta','home'],['Explorar','/catalogo','layers'],['Memórias','/memorias','lock'],['Perfil','/perfil','user']].map(([n,r,i])=>`<a href="#${r}" class="${route().startsWith(r)?'active':''}">${I(i)}${n}</a>`).join('')}</nav>`:''}
+function art(seed=0){return `<svg aria-hidden="true" viewBox="0 0 540 440" preserveAspectRatio="xMidYMid slice"><defs><pattern id="dots${seed}" width="25" height="25" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".8" fill="currentColor" opacity=".12"/></pattern></defs><rect width="540" height="440" fill="url(#dots${seed})"/><g fill="none" stroke="var(--accent)" transform="translate(270 218) rotate(-25)">${Array.from({length:12},(_,i)=>`<ellipse rx="${38+i*15}" ry="${26+i*10}" transform="rotate(${i*4})" stroke-width="${i===3?2:1}" opacity="${.17+i*.044}"/>`).join('')}<circle r="27" fill="var(--accent)" stroke="none"/><circle r="9" fill="var(--bg)" stroke="none"/></g><path d="M45 55h28m-14-14v28M467 385h28m-14-14v28" stroke="var(--accent)" opacity=".55"/><text x="42" y="405" fill="var(--muted)" font-size="10" letter-spacing="3">PRESENTE</text><text x="498" y="50" text-anchor="end" fill="var(--muted)" font-size="10" letter-spacing="3">FUTURO</text></svg>`}
+function card(c,i=0){return `<article class="surface capsule-card"><div class="cover">${art(i+10)}<span class="year display">${c.year}</span></div><div class="p-6 flex flex-col gap-3 flex-1"><div class="flex items-center justify-between gap-2 flex-wrap">${chip(c.status,tone(c.status))}<span class="muted text-xs">${esc(c.id==='draft'?'RASCUNHO':'CÁPSULA COLETIVA')}</span></div><h3>${esc(c.name)}</h3><p class="muted text-sm">${esc(c.desc)}</p><div class="flex items-center gap-2 text-sm">${I('calendar',true)} Abertura ${fmt(c.date)}</div><div class="flex items-center gap-2 text-sm muted">${I('layers',true)} ${c.count.toLocaleString('pt-BR')} memórias</div><div class="divider mt-auto"></div><div class="flex items-center justify-between gap-2 flex-wrap"><div><span class="text-xs muted">Por depósito</span><div class="font-bold text-xl">${brl(c.price)}</div></div>${button('Conhecer','/catalogo/'+c.id,'outline','arrow')}</div></div></article>`}
+function how(){return `<div class="grid gap-4 md:grid-cols-3">${[['video','01','Grave sua história','Envie um vídeo de até 60 segundos. Revise e aprove a versão processada.'],['shield','02','Preserve sua memória','Após as verificações e a confirmação do pagamento, seu depósito é selado.'],['unlock','03','Reencontre-se','Na data escolhida, acesse sua memória por 90 dias.']].map(([i,n,h,p])=>`<article class="panel"><div class="flex items-center justify-between mb-5"><span class="accent">${I(i)}</span><span class="eyebrow">${n}</span></div><h3>${h}</h3><p class="muted mt-3 text-sm">${p}</p></article>`).join('')}</div>`}
+function home(){return `<div class="wrap"><section class="hero"><div><div class="eyebrow mb-5">PRESENTE / FUTURO · UMA EXPERIÊNCIA PESSOAL</div><h1>O FUTURO<br>GUARDA<br><span class="accent">HISTÓRIAS.</span></h1><p class="muted mt-6 max-w-lg text-lg">Uma parte de quem você é hoje, preservada para quem você será amanhã. Grave sua mensagem. Escolha uma data. Reencontre sua história.</p><div class="flex flex-wrap gap-3 mt-7">${button('Explorar cápsulas','/catalogo','primary','arrow')}${button('Como funciona','/como-funciona','outline')}</div><div class="flex flex-wrap gap-4 mt-6 text-xs muted"><span>${I('lock',true)} Memórias privadas</span><span>${I('credit',true)} Pagamento único</span><span>${I('calendar',true)} Data definida</span></div></div><div class="hero-art">${art(0)}<div class="art-label"><span>O TEMPO É SEU.</span><span>01 / 03</span></div></div></section><section class="section"><div class="screen-title"><div><div class="eyebrow mb-2">01 / CATÁLOGO</div><h2>Escolha seu futuro.</h2><p class="muted mt-2">Três possibilidades. Infinitas histórias pessoais.</p></div>${button('Ver todas','/catalogo','ghost','arrow')}</div><div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">${state.caps.filter(c=>c.status==='Ativa').slice(0,3).map(card).join('')}</div></section><section class="section"><div class="eyebrow mb-2">02 / SUA JORNADA</div><h2 class="mb-6">Simples como uma mensagem.</h2>${how()}</section><section class="section"><div class="panel grid gap-5 md:grid-cols-2 items-center"><div><div class="eyebrow peach mb-3">O QUE IMPORTA PERMANECE</div><h2>Uma conversa com seu eu do futuro.</h2><p class="muted mt-3">Um espaço para suas memórias, sem exposição pública nem acesso de outros participantes.</p></div><div class="flex justify-end">${button('Começar minha história','/catalogo','primary','arrow')}</div></div></section></div>`}
+function catalog(){return `<div class="wrap page">${title('01 / CATÁLOGO','Escolha seu futuro.','Cada depósito é individual. Escolha uma cápsula disponível para participar.') }<div class="flex flex-wrap gap-3 mb-6"><div class="flex-1 min-w-0"><label class="sr-only" for="catalog-search">Pesquisar cápsulas</label><input class="control" id="catalog-search" placeholder="Pesquisar por nome ou ano" value="${esc(state.search)}"></div><select id="catalog-sort" class="control" style="width:auto" aria-label="Ordenar cápsulas"><option value="date">Abertura mais próxima</option><option value="price">Menor preço</option><option value="reverse">Abertura mais distante</option></select></div><div id="catalog-grid" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3"></div></div>`}
+function catalogGrid(){const el=$('#catalog-grid');if(!el)return;let arr=state.caps.filter(c=>c.status==='Ativa'&&(c.name+' '+c.year).toLowerCase().includes(state.search.toLowerCase()));const order=$('#catalog-sort')?.value;arr.sort((a,b)=>order==='price'?a.price-b.price:order==='reverse'?b.date.localeCompare(a.date):a.date.localeCompare(b.date));el.innerHTML=arr.map(card).join('')||`<div class="panel"><h3>Nenhuma cápsula encontrada.</h3><p class="muted mt-2">Tente outro termo.</p></div>`}
+function capsuleDetail(id){const c=cap(id);return `<div class="wrap page"><div class="mb-5">${button('Voltar ao catálogo','/catalogo','ghost','back')}</div><div class="grid gap-6 lg:grid-cols-2"><div class="hero-art">${art(2)}<div class="absolute display text-7xl font-black">${c.year}</div><div class="art-label"><span>DATA DE ABERTURA</span><span>${fmt(c.date)}</span></div></div><div class="panel flex flex-col gap-5"><div>${chip(c.status,tone(c.status))}</div><h1>${esc(c.name)}</h1><p class="muted text-lg">${esc(c.desc)}</p><div class="grid grid-cols-2 gap-3"><div class="surface p-4"><span class="muted text-xs">Abertura</span><div class="font-bold">${fmt(c.date)}</div></div><div class="surface p-4"><span class="muted text-xs">Memórias depositadas</span><div class="font-bold">${c.count.toLocaleString('pt-BR')}</div></div></div><div class="divider"></div><div><span class="muted text-sm">Pagamento único por vídeo</span><div class="metric accent">${brl(c.price)}</div></div>${notice('Vídeo de até 60 segundos. A mensagem opcional permanece protegida até a abertura. Você poderá revisar o vídeo antes de pagar.')}${c.status==='Ativa'?action('Participar desta cápsula','start:'+c.id,'primary','arrow'):notice('Cápsula indisponível para novas participações.','warn')}</div></div><section class="section"><h2 class="mb-5">Como sua memória chega ao futuro</h2>${how()}</section></div>`}
+function login(admin=false){return `<div class="wrap page"><div class="auth panel"><div class="eyebrow mb-3">${admin?'AMBIENTE ADMINISTRATIVO / PRIVADO':'SUA CONTA'}</div><h1 class="text-4xl mb-3">${admin?'Acesso administrativo':'Bem-vindo de volta.'}</h1><p class="muted mb-6">${admin?'Acesso restrito e autenticação em duas etapas.':'Entre com seu e-mail verificado.'}</p>${notice('Ambiente de demonstração. Não informe credenciais reais. Os campos já contêm exemplos fictícios.')}<form id="${admin?'admin-login':'login'}" class="grid gap-4 mt-5">${field('E-mail','login-email','email',admin?'admin@example.test':'ana@example.test','required autocomplete="off"')}${field('Senha','login-password','password','demo12345','required autocomplete="off"')}<button class="btn primary" type="submit">${admin?'Continuar para 2FA':'Entrar'} ${I('arrow')}</button></form>${!admin?`<div class="flex flex-wrap justify-between gap-2 mt-5 text-sm"><a class="accent" href="#/recuperar">Esqueci minha senha</a><a class="accent" href="#/cadastro">Criar conta</a></div>`:''}</div></div>`}
+function register(){return `<div class="wrap page"><div class="auth panel"><div class="eyebrow mb-3">CADASTRO / 01</div><h1 class="text-4xl">Comece sua história.</h1><p class="muted mt-3 mb-6">Mantenha contatos alternativos para que possamos localizar você no futuro.</p>${notice('Use apenas dados fictícios. O cadastro não solicita CPF.')}<form id="register" class="grid gap-4 mt-5">${field('Nome completo','reg-name','text','Ana Exemplo','required')}${field('E-mail principal','reg-email1','email','ana@example.test','required')}${field('E-mail alternativo','reg-email2','email','ana.alternativo@example.test','required')}<div id="extra-mails"></div>${action('Adicionar e-mail (até 5)','add-email','outline small','plus')}${field('WhatsApp','reg-phone','tel','(11) 90000-0000','required')}${field('Senha','reg-pass','password','demo12345','required')}<label class="check"><input type="checkbox" required>Declaro ter 18 anos ou mais.</label><label class="check"><input type="checkbox" required>Li os termos e as informações de privacidade (simulação).</label><button type="submit" class="btn primary">Continuar para verificação ${I('arrow')}</button></form><a class="accent text-sm block mt-5" href="#/login">Já tenho conta</a></div></div>`}
+function verify(){return `<div class="wrap page"><div class="auth panel"><div class="eyebrow mb-3">CADASTRO / 02</div><h1 class="text-4xl">Verifique seus contatos.</h1><p class="muted mt-3 mb-5">Na aplicação real, cada contato receberá um código.</p><div class="grid gap-3">${[...state.contact,state.whatsapp].map((c,i)=>`<div class="surface p-3 flex items-center justify-between gap-2"><span class="text-sm break-all">${esc(c)}</span><button class="btn outline small" data-act="verify:${i}">Simular verificação</button></div>`).join('')}</div><div class="mt-5">${action('Concluir cadastro','finish-verify','primary','arrow','id="finish-verify" disabled')}</div><p class="muted text-xs mt-3">Nenhuma mensagem real será enviada.</p></div></div>`}
+function recover(){return `<div class="wrap page"><div class="auth panel"><div class="eyebrow mb-3">RECUPERAÇÃO DE CONTA</div><h1 class="text-4xl">Recupere seu acesso.</h1><p class="muted mt-3 mb-5">Use um contato verificado e o código de recuperação. O fluxo final depende das regras de segurança.</p><form id="recover" class="grid gap-4">${field('E-mail verificado','rec-email','email','ana@example.test','required')}${field('Código fictício de recuperação','rec-code','text','DEMO-1234','required')}${field('Nova senha de demonstração','rec-pass','password','demo123456','required')}<button class="btn primary">Simular recuperação</button></form><a class="accent text-sm block mt-5" href="#/login">Voltar para login</a></div></div>`}
+function memCard(m){const c=cap(m.cap);return `<article class="panel flex flex-col gap-3"><div class="flex items-center justify-between gap-2">${chip(m.status,tone(m.status))}<span class="muted text-xs">${esc(m.id)}</span></div><div class="flex items-center gap-4"><div class="surface p-4 accent">${I(m.status==='Disponível'?'unlock':'lock')}</div><div><h3>${esc(m.title||'Memória sem título')}</h3><p class="muted text-sm mt-1">${esc(c.name)} · ${fmt(c.date)}</p></div></div><div class="divider mt-auto"></div>${button(m.status==='Disponível'?'Reencontrar minha memória':'Ver detalhes','/memorias/'+m.id,m.status==='Disponível'?'primary':'outline','arrow')}</article>`}
+function account(){const m=state.mem.find(x=>x.status==='Selada');return `<div class="wrap page">${title('MINHA CONTA',`Olá, ${esc(state.name)}.`, 'Seu futuro está a caminho.',button('Nova memória','/catalogo','primary','plus'))}<div class="grid gap-6 lg:grid-cols-2"><div class="surface overflow-hidden"><div class="cover" style="min-height:220px">${art(3)}<span class="year display">${m?cap(m.cap).year:'—'}</span></div><div class="p-6 grid gap-3"><div class="eyebrow">PRÓXIMA ABERTURA</div><h2>${m?esc(m.title):'Sua história começa aqui.'}</h2>${m?button('Acompanhar memória','/memorias/'+m.id,'outline','arrow'):button('Explorar','/catalogo')}</div></div><div class="grid gap-4"><div class="panel"><div class="eyebrow mb-3">SEU ACERVO</div><div class="grid grid-cols-2 gap-4"><div><div class="metric">${state.mem.length}</div><p class="muted text-sm">Memórias</p></div><div><div class="metric accent">${state.mem.filter(x=>x.status==='Selada').length}</div><p class="muted text-sm">Seladas</p></div></div></div><div class="panel"><h3>Contatos de confiança</h3><p class="muted text-sm mt-2">Mantenha seus contatos atualizados. A confirmação semestral ajuda a preservar a comunicação.</p><div class="mt-4">${button('Revisar contatos','/perfil','outline')}</div></div><div class="panel">${button('Ver minhas memórias','/memorias','primary','arrow')}</div></div></div><section class="section"><h2 class="mb-5">Minhas memórias recentes</h2><div class="grid gap-4 md:grid-cols-2">${state.mem.slice(0,2).map(memCard).join('')}</div></section></div>`}
+function memories(){return `<div class="wrap page">${title('MINHA CONTA','Minhas memórias.','Acompanhe suas histórias, suas datas e a preservação.',button('Nova memória','/catalogo','primary','plus'))}<div class="tabs mb-6">${['Todos','Selada','Disponível','Expirada','Em processamento'].map(s=>`<button class="tab ${state.filter===s?'active':''}" data-act="memfilter:${s}">${s==='Todos'?'Todas':s} (${state.mem.filter(m=>s==='Todos'||m.status===s).length})</button>`).join('')}</div><div class="grid gap-4 md:grid-cols-2">${state.mem.filter(m=>state.filter==='Todos'||m.status===state.filter).map(memCard).join('')||`<div class="panel"><h3>Nenhuma memória neste estado.</h3><p class="muted mt-2">Você pode consultar todas as suas memórias.</p></div>`}</div></div>`}
+function memoryDetail(id){const m=mem(id);if(!m)return notFound();const c=cap(m.cap);let content='';if(m.status==='Disponível'){content=`<div class="panel grid gap-4"><div class="eyebrow peach">O FUTURO CHEGOU</div><h2>É hora de reencontrar sua história.</h2><div class="media"><div class="media-art"><button class="btn primary" data-act="play-demo">${I('play')} Reproduzir demonstração</button></div></div><div id="demo-play" class="muted text-sm">Vídeo ilustrativo, nenhum conteúdo pessoal real.</div><div class="panel"><h3>Mensagem para mim</h3><p class="muted mt-2">Espero que você continue acreditando nos seus sonhos. — Mensagem fictícia</p></div><div class="flex flex-wrap gap-3">${action('Simular download','download-demo','primary','download')}</div>${notice('Acesso até '+fmt(m.until||'2027-03-01')+'. Guarde sua própria cópia dentro do prazo.')}</div>`}else if(m.status==='Selada'){const days=Math.max(0,Math.ceil((new Date(c.date)-new Date(now))/86400000));content=`<div class="panel grid gap-4"><div class="hero-art" style="max-height:240px;aspect-ratio:2.1">${art(4)}<span class="absolute accent">${I('lock')}</span></div><h2>Memória selada.</h2><p class="muted">Seu vídeo e sua mensagem não podem ser reproduzidos, alterados ou baixados antes da abertura.</p><div class="count"><strong class="accent">${days.toLocaleString('pt-BR')}</strong><span class="muted text-sm">dias até a abertura (data de referência fictícia)</span></div>${notice('Acompanhamento semestral: revise seus contatos para receber as comunicações.')}</div>`}else if(m.status==='Expirada'||m.status==='Aguardando autorização'){content=`<div class="panel grid gap-4"><h2>Período de acesso encerrado.</h2><p class="muted">O acesso está bloqueado. A exclusão definitiva depende de autorização administrativa. Uma prorrogação excepcional de 30 dias pode ser analisada, sem garantia.</p>${button('Consultar suporte','/ajuda','outline','mail')}</div>`}else{content=`<div class="panel"><h2>Acompanhe o processamento.</h2><p class="muted mt-3">A memória somente será selada após confirmação de pagamento e preservação verificada.</p></div>`}return `<div class="wrap page"><div class="mb-5">${button('Minhas memórias','/memorias','ghost','back')}</div>${title('DEPÓSITO / '+m.id,esc(m.title||'Memória sem título'),esc(c.name))}<div class="grid gap-6 lg:grid-cols-[1fr_320px]">${content}<aside class="panel self-start grid gap-4"><div>${chip(m.status,tone(m.status))}</div><div><span class="muted text-xs">Abertura</span><p class="font-bold">${fmt(c.date)}</p></div><div><span class="muted text-xs">Pagamento</span><p>${esc(m.payment)}</p></div><div><span class="muted text-xs">Preservação</span><p>${esc(m.pres)}</p></div><div><span class="muted text-xs">Identificador</span><p class="mono">${esc(m.id)}</p></div></aside></div></div>`}
+function profile(){return `<div class="wrap page">${title('MINHA CONTA','Perfil e segurança.','Mantenha os dados de contato atualizados.')}<div class="grid gap-6 lg:grid-cols-2"><div class="panel grid gap-4"><h2>Dados pessoais</h2><form id="profile" class="grid gap-4">${field('Nome','profile-name','text',state.name,'required')}${state.contact.map((e,i)=>field('E-mail '+(i+1),'profile-email'+i,'email',e,'required')).join('')}${field('WhatsApp','profile-phone','tel',state.whatsapp,'required')}<button class="btn primary">Solicitar alteração de contatos</button></form>${notice('Mudanças sensíveis exigem validação adicional e notificação dos contatos anteriores.')}</div><div class="grid gap-4"><div class="panel grid gap-3"><h3>Segurança da conta</h3><p class="muted">Autenticação em duas etapas (opcional para clientes).</p>${action('Configurar 2FA (simulação)','customer-2fa','outline','shield')}${button('Recuperar senha','/recuperar','ghost')}</div><div class="panel grid gap-3"><h3>Privacidade e dados</h3>${action('Solicitar exportação de dados','export','outline','file')}${action('Solicitar exclusão da conta','account-delete','secondary','trash')}<p class="muted text-xs">Depósitos selados e situações excepcionais exigem análise administrativa.</p></div><div class="panel">${action('Sair da conta','logout','outline','logout')}</div></div></div></div>`}
+function notifications(){return `<div class="wrap page">${title('MINHA CONTA','Notificações.','Acompanhe os eventos da sua jornada.')}<div class="narrow grid gap-3">${[['unlock','Sua memória está disponível','01/12/2026 · O período de 90 dias começou.','/memorias/DEP-000182'],['lock','Memória selada','15/12/2026 · Depósito DEP-000184.','/memorias/DEP-000184'],['mail','Revise seus contatos','15/12/2026 · Comunicação semestral de exemplo.','/perfil']].map(([i,h,p,r])=>`<a href="#${r}" class="panel flex gap-4 items-center"><span class="accent">${I(i)}</span><div class="flex-1"><strong>${h}</strong><p class="muted text-sm">${p}</p></div>${I('arrow')}</a>`).join('')}</div></div>`}
+const steps=['Cápsula','Vídeo','Revisão','Preservação','Pagamento','Selamento'];
+function checkout(){const c=cap(state.selected),s=state.checkout,st=s.step;let body='';if(st===0){body=`<h2>Escolha confirmada.</h2><p class="muted">Você está criando um depósito individual na cápsula ${esc(c.name)}.</p><div class="surface p-5 flex items-center justify-between gap-3"><div><div class="eyebrow">ABERTURA ${fmt(c.date)}</div><div class="metric">${c.year}</div></div><div class="font-bold text-xl">${brl(c.price)}</div></div>${notice('Depois de selada, a memória não poderá ser editada ou acessada antecipadamente.')} ${action('Continuar para vídeo','next-step','primary','arrow')}`}
+else if(st===1){body=`<h2>Prepare sua memória.</h2><p class="muted">Envie um vídeo de até 60 segundos. Para avaliar o protótipo, recomendamos o vídeo fictício.</p><div class="dropzone" id="dropzone"><div class="accent mb-3">${I('upload')}</div><h3>Arraste um vídeo até aqui</h3><p class="muted text-sm mt-2">Apenas arquivo local de teste. Nada será enviado.</p><div class="mt-4"><label for="video-file" class="btn outline" style="cursor:pointer">Selecionar vídeo de teste</label><input type="file" id="video-file" accept="video/*" class="sr-only"></div><div class="mt-3">${action('Usar vídeo fictício','demo-video','ghost','video')}</div></div><div id="video-status" class="notice">${I('info')} ${s.demo?'Vídeo fictício selecionado · 42 segundos':state.videoName?esc(state.videoName)+' · '+(state.videoDuration===null?'validando…':Math.round(state.videoDuration)+' segundos'):'Nenhum vídeo selecionado.'}</div>${action('Simular processamento e revisar','process-video','primary','arrow',(!s.demo&&(state.videoDuration===null||state.videoDuration>60))?'disabled':'')}`}
+else if(st===2){body=`<h2>Revise sua mensagem.</h2><p class="muted">Confira a prévia do vídeo processado (simulação) antes de aprovar.</p><div class="media">${state.videoUrl&&!s.demo?`<video src="${esc(state.videoUrl)}" controls playsinline></video>`:`<div class="media-art"><button class="btn primary" data-act="play-demo">${I('play')} Reproduzir prévia fictícia</button></div>`}</div><div id="demo-play" class="muted text-xs">${s.demo?'Duração ilustrativa: 00:42 · Meta de tamanho final: 30–40 MB':'Prévia local do original, não há compressão neste protótipo.'}</div><form id="review" class="grid gap-4">${field('Título (opcional)','mem-title','text',s.title,'maxlength="120" placeholder="Para meu eu do futuro"')}${area('Mensagem privada (opcional)','mem-message',s.message)}<p class="muted text-xs">O título é visível antes da abertura. A mensagem fica protegida até a abertura.</p><label class="check"><input type="checkbox" name="approval" required ${s.approved?'checked':''}>Revisei e aprovo a versão processada do vídeo.</label><button type="submit" class="btn primary">Aprovar e preparar preservação ${I('arrow')}</button></form>`}
+else if(st===3){body=`<h2>Preparando a preservação.</h2><p class="muted">A criptografia e a verificação das cópias temporárias precedem o pagamento.</p>${['Criptografia no backend','Cópia temporária primária','Cópia temporária secundária','Verificação de integridade'].map(n=>`<div class="surface p-4 flex items-center justify-between gap-3"><span>${n}</span>${s.preserved?chip('Verificada','success'):chip('Aguardando','warning')}</div>`).join('')}${notice('O protótipo não criptografa nem envia arquivos. O resultado é apenas um cenário de teste.')}${s.preserved?action('Continuar para pagamento','next-step','primary','arrow'):action('Simular preservação verificada','preserve','primary','shield')}`}
+else if(st===4){body=`<h2>Confirme o pagamento.</h2><p class="muted">Pagamento único por depósito, sem assinatura.</p><div class="surface p-5 flex items-center justify-between gap-3"><span>${esc(c.name)}</span><span class="metric accent">${brl(c.price)}</span></div><div class="tabs">${['pix','cartao'].map(n=>`<button class="tab ${s.method===n?'active':''}" data-act="method:${n}">${n==='pix'?'PIX':'Cartão de crédito'}</button>`).join('')}</div><div class="surface p-4"><h3>${s.method==='pix'?'PIX de demonstração':'Cartão de crédito de demonstração'}</h3><p class="muted mt-2">${s.method==='pix'?'Não há QR Code válido, código PIX ou transferência.':'O provedor financeiro ainda será definido. Não informe dados de cartão.'}</p></div>${notice('Valores e meios de interação ilustrativos. Nenhuma cobrança será efetuada.','warn')}<div class="grid gap-2">${action('Simular pagamento confirmado','pay','primary','check')}${action('Simular pagamento pendente','pay-pending','outline','clock')}${action('Simular falha de pagamento','pay-fail','ghost','warning')}</div><div id="payment-feedback"></div>`}
+else{body=`<div class="hero-art" style="max-height:240px;aspect-ratio:2.1">${art(5)}<span class="absolute accent">${I('lock')}</span></div><div class="eyebrow">${s.paid&&s.preserved?'PAGAMENTO CONFIRMADO · PRESERVAÇÃO VERIFICADA':'AGUARDANDO CONFIRMAÇÃO'}</div><h2>${s.sealed?'Memória selada.': 'Concluindo o selamento.'}</h2><p class="muted">${s.sealed?'Seu depósito fictício foi adicionado à área pessoal. A abertura será em '+fmt(c.date)+'.':'Pagamento e preservação devem ser confirmados antes de emitir o comprovante.'}</p>${s.sealed?`<div class="surface p-4"><span class="eyebrow">COMPROVANTE ILUSTRATIVO</span><p class="mono mt-2">${esc(s.id)} · ${fmt(c.date)} · ${brl(c.price)}</p></div>${button('Ver minha memória','/memorias/'+s.id,'primary','arrow')}${button('Voltar ao catálogo','/catalogo','outline')}`:action('Simular selamento confirmado','seal','primary','lock')}`}
+return `<div class="wrap page"><div class="narrow"><div class="eyebrow mb-3">NOVA MEMÓRIA / ${esc(c.name)}</div><h1 class="text-4xl mb-5">Uma mensagem para o futuro.</h1><div class="steps" aria-label="Etapas">${steps.map((n,i)=>`<div class="step ${i===st?'current':i<st?'done':''}" ${i===st?'aria-current="step"':''}><i>${i<st?'✓':i+1}</i>${n}</div>`).join('')}</div><div class="panel grid gap-4">${body}</div>${st>0&&st<5?`<div class="mt-4">${action('Voltar à etapa anterior','prev-step','ghost','back')}</div>`:''}<p class="muted text-xs mt-4">Demonstração sem backend, pagamento, armazenamento ou envio real.</p></div></div>`}
+const FAQ=[['Quem pode ver minha memória?','Somente o titular após a abertura, mediante autenticação e autorização. Outros participantes não veem seu conteúdo.'],['Posso abrir antes da data?','Não pelo fluxo normal. A data da cápsula não pode ser alterada após o primeiro depósito pago.'],['Quanto tempo tenho para acessar?','90 dias após a abertura. Uma prorrogação excepcional de 30 dias depende de autorização administrativa.'],['Posso depositar mais de uma memória?','Sim. Cada depósito é individual e possui pagamento único.'],['O que acontece se eu perder meus contatos?','O fluxo usa contatos verificados e código de recuperação. Casos sem fatores disponíveis ainda dependem de definição.']];
+function infoPage(type){const names={'como-funciona':'Como funciona.','ajuda':'Como podemos ajudar?','privacidade':'Privacidade por padrão.','termos':'Termos de uso (conceito).'};return `<div class="wrap page">${title('INFORMAÇÕES',names[type])}${type==='como-funciona'?how():''}<div class="narrow panel mt-6 grid gap-3">${type==='privacidade'?`<h2>Seu conteúdo é pessoal.</h2><p>Não há exposição pública de vídeos ou mensagens, publicidade personalizada com dados ou treinamento de IA com memórias.</p><p class="muted">Política jurídica definitiva pendente. Não há promessa de inviolabilidade absoluta ou criptografia ponta a ponta.</p>`:type==='termos'?`<h2>Resumo ilustrativo das regras.</h2><p>Participação de maiores de 18 anos, pagamento individual por depósito, vídeo de até 60 segundos e acesso após a abertura por 90 dias.</p><p class="muted">Documento jurídico ainda não definido. Não representa termos comerciais válidos.</p>`:`<h2>Perguntas frequentes</h2>${FAQ.map(([q,a])=>`<details><summary>${q}</summary><p>${a}</p></details>`).join('')}`}<div class="mt-4">${button('Explorar cápsulas','/catalogo','primary','arrow')}</div></div></div>`}
+const adminGroups=[['GERAL',[['Visão geral','/admin','dashboard'],['Cápsulas','/admin/capsulas','layers'],['Depósitos','/admin/depositos','db'],['Usuários','/admin/usuarios','users']]],['OPERAÇÕES',[['Pagamentos','/admin/pagamentos','credit'],['Notificações','/admin/notificacoes','bell'],['Aberturas','/admin/aberturas','calendar'],['Prorrogações','/admin/prorrogacoes','clock'],['Exclusões','/admin/exclusoes','trash']]],['SISTEMA',[['Monitoramento','/admin/monitoramento','activity'],['Auditoria','/admin/auditoria','shield'],['Configurações','/admin/configuracoes','settings']]]];
+function adminHeader(){return `${demo()}<header class="header"><div class="flex items-center justify-between gap-3 px-4 py-3 md:px-6"><div class="flex items-center gap-3"><button class="btn ghost small" data-act="admin-menu" aria-label="Alternar menu">${I('menu')}</button>${brand()}</div><div class="flex items-center gap-2">${themeBtn()}<span class="chip success hidden md:inline-flex"><span class="dot"></span>DEMO</span>${state.admin?action('Sair','admin-logout','ghost small','logout'):''}</div></div></header>`}
+function sidebar(){const r=route();return `<aside class="sidebar ${state.adminCompact?'compact':''} ${state.adminMenu?'open':''}"><div class="mobile-only mb-3">${action('Fechar menu','admin-menu','ghost small','close')}</div><nav aria-label="Módulos administrativos" class="grid gap-5">${adminGroups.map(([g,items])=>`<div class="grid gap-1"><div class="group-label eyebrow px-3 mb-1">${g}</div>${items.map(([n,p,i])=>link(n,p,i,p==='/admin'?r===p:r.startsWith(p))).join('')}</div>`).join('')}</nav><div class="divider mt-5 pt-4 muted text-xs group-label">Administração isolada na arquitetura real. Neste arquivo, apenas simulação local.</div></aside>`}
+function adminDash(){return `${title('ADMIN / VISÃO GERAL','Visão geral','Acompanhamento operacional · dados fictícios.',button('Nova cápsula','/admin/capsulas/nova','primary','plus'))}<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">${[['Cápsulas ativas',state.caps.filter(c=>c.status==='Ativa').length,'layers'],['Depósitos de exemplo',state.mem.length,'db'],['Selados',state.mem.filter(m=>m.status==='Selada').length,'lock'],['Incidentes simulados',1,'activity']].map(([n,v,i])=>`<article class="panel"><div class="flex items-center justify-between gap-2"><p class="muted text-sm">${n}</p><span class="accent">${I(i)}</span></div><div class="metric mt-3">${v}</div><p class="muted text-xs mt-2">Cenário de demonstração</p></article>`).join('')}</div><div class="grid gap-4 lg:grid-cols-2 mt-6"><div class="panel"><h3>Depósitos por mês</h3><p class="muted text-xs mt-1">Série ilustrativa · jun a dez</p><div class="chart">${[35,55,45,62,70,82,98].map((h,i)=>`<div class="bar"><span style="height:${h}%;opacity:${i===6?1:.55}" title="${h} depósitos fictícios"></span><small>${['Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}</small></div>`).join('')}</div></div><div class="panel grid gap-4"><h3>Infraestrutura</h3>${['API pública','PostgreSQL','Workers','Storage primário','Storage secundário'].map(n=>`<div class="flex justify-between items-center gap-2 text-sm"><span>${n}</span>${chip(n==='Storage secundário'?'Atenção':'Operacional',n==='Storage secundário'?'warning':'success')}</div>`).join('')}${button('Abrir monitoramento','/admin/monitoramento','outline','arrow')}</div></div><div class="panel mt-6"><div class="screen-title"><h3>Depósitos recentes</h3>${button('Ver todos','/admin/depositos','ghost','arrow')}</div>${table(['ID','Cápsula','Situação','Pagamento','Ação'],state.mem.slice(0,4).map(m=>[m.id,cap(m.cap).year,chip(m.status,tone(m.status)),chip(m.payment,tone(m.payment)),button('Detalhes','/admin/depositos/'+m.id,'ghost small','eye')]))}</div>`}
+const table=(headers,rows)=>`<div class="table-scroll"><table><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+function filterTable(rows,opts,columns){let q=state.adminSearch.toLowerCase(),f=state.adminFilter;let matching=rows.filter(x=>x.search.toLowerCase().includes(q)&&(f==='Todos'||x.status===f));let pageCount=Math.max(1,Math.ceil(matching.length/5));state.adminPage=Math.min(state.adminPage,pageCount);return `<div class="panel grid gap-4"><div class="flex flex-wrap items-center gap-3"><input id="admin-search" class="control flex-1" style="min-width:160px" value="${esc(state.adminSearch)}" placeholder="Pesquisar registros" aria-label="Pesquisar registros"><select id="admin-filter" class="control" style="width:auto" aria-label="Filtrar situação">${['Todos',...opts].map(s=>`<option ${s===f?'selected':''}>${s}</option>`).join('')}</select>${action('Limpar','clear-admin-filter','ghost small')}</div><div id="admin-results">${matching.length?table(columns,matching.slice((state.adminPage-1)*5,state.adminPage*5).map(x=>x.cells)):`<div class="text-center py-10"><h3>Nenhum registro encontrado</h3><p class="muted mt-2">Tente alterar os filtros.</p></div>`}<div class="flex items-center justify-between gap-2 mt-4 flex-wrap"><span class="muted text-xs">${matching.length} registros · página ${state.adminPage} de ${pageCount}</span><div class="flex gap-2">${action('Anterior','admin-page:-1','outline small','',state.adminPage===1?'disabled':'')}${action('Próxima','admin-page:1','outline small','',state.adminPage===pageCount?'disabled':'')}</div></div></div></div>`}
+function adminCaps(){return `${title('ADMIN / CÁPSULAS','Cápsulas','Criação, publicação e gestão de cápsulas coletivas.',button('Nova cápsula','/admin/capsulas/nova','primary','plus'))}${filterTable(state.caps.map(c=>({search:c.name+' '+c.year,status:c.status,cells:[esc(c.name),fmt(c.date),brl(c.price),c.count,chip(c.status,tone(c.status)),button('Detalhes','/admin/capsulas/'+c.id,'ghost small','eye')]})),['Ativa','Rascunho','Suspensa','Aberta'],['Cápsula','Abertura','Preço','Depósitos','Situação','Ação'])}`}
+function adminCapForm(id){const c=id?cap(id):null;return `${title('ADMIN / CÁPSULAS',c?'Editar cápsula':'Nova cápsula','Somente a administração cria cápsulas coletivas.') }<div class="panel max-w-3xl grid gap-4">${c&&c.count>0?notice('Há depósitos pagos. A data de abertura permanece imutável.','warn'):notice('A publicação exige configuração operacional e verificações técnicas. O checklist final ainda está pendente.')}<form id="capsule-form" data-id="${c?esc(c.id):''}" class="grid gap-4">${field('Nome','cap-name','text',c?.name||'','required')}${area('Descrição','cap-desc',c?.desc||'')}${field('Data de abertura','cap-date','date',c?.date||'2045-01-01',c?.count>0?'readonly':'required')}${field('Preço para novas compras (R$)','cap-price','number',c?.price||'','required min="0.01" step="0.01"')}<div class="flex gap-3 flex-wrap"><button class="btn primary">${c?'Salvar alterações':'Criar rascunho'}</button>${button('Cancelar',c?'/admin/capsulas/'+c.id:'/admin/capsulas','outline')}</div></form></div>`}
+function adminCapDetail(id){const c=state.caps.find(x=>x.id===id);if(!c)return notFound();return `${title('ADMIN / CÁPSULAS',esc(c.name),esc(c.desc),button('Editar','/admin/capsulas/'+c.id+'/editar','outline'))}<div class="grid gap-4 lg:grid-cols-2"><div class="panel grid gap-4"><div>${chip(c.status,tone(c.status))}</div><div class="metric">${c.year}</div><div class="grid grid-cols-2 gap-4"><div><p class="muted text-xs">Abertura</p><strong>${fmt(c.date)}</strong></div><div><p class="muted text-xs">Preço</p><strong>${brl(c.price)}</strong></div><div><p class="muted text-xs">Depósitos (agregado fictício)</p><strong>${c.count}</strong></div></div>${c.count>0?notice('Data imutável após primeiro depósito pago. Não existe abertura antecipada ordinária.','warn'):''}${c.status==='Ativa'?action('Suspender novas vendas','suspend:'+c.id,'outline','warning'):c.status==='Suspensa'?action('Reativar vendas (demo)','resume:'+c.id,'primary'):''}</div><div class="panel grid gap-4"><h3>Preparação operacional</h3>${['Parâmetros não secretos','Chave operacional configurada','Armazenamento disponível','Verificação técnica'].map(n=>`<div class="flex items-center justify-between gap-2"><span class="text-sm">${n}</span>${chip(c.status==='Rascunho'?'Pendente':'Verificada',c.status==='Rascunho'?'warning':'success')}</div>`).join('')}${notice('Nenhuma chave real é exibida ou gerada pelo painel.')}${c.status==='Rascunho'?action('Simular checklist e publicar','publish:'+c.id,'primary','check'):''}</div></div><div class="mt-5">${button('Voltar para cápsulas','/admin/capsulas','ghost','back')}</div>`}
+function adminDeposits(){return `${title('ADMIN / DEPÓSITOS','Depósitos','Metadados operacionais; conteúdo privado nunca é exibido.')} ${filterTable(state.mem.map(m=>({search:m.id+' '+cap(m.cap).year+' '+m.status,status:m.status,cells:[m.id,cap(m.cap).year,fmt(m.created),chip(m.status,tone(m.status)),chip(m.payment,tone(m.payment)),button('Detalhes','/admin/depositos/'+m.id,'ghost small','eye')]})),['Selada','Disponível','Expirada','Em processamento','Aguardando autorização','Excluída'],['ID','Cápsula','Criado','Situação','Pagamento','Ação'])}`}
+function adminDeposit(id){const m=mem(id);if(!m)return notFound();return `${title('ADMIN / DEPÓSITOS',m.id,'Detalhes operacionais · sem visualização de conteúdo.')}<div class="grid gap-4 lg:grid-cols-2"><div class="panel grid gap-4"><h3>Metadados</h3>${[['Cápsula',cap(m.cap).name],['Criação',fmt(m.created)],['Situação',m.status],['Pagamento',m.payment],['Preservação',m.pres]].map(([k,v])=>`<div class="flex items-center justify-between gap-2"><span class="muted text-sm">${k}</span><strong class="text-sm">${esc(v)}</strong></div>`).join('')}${notice('Vídeo e mensagem indisponíveis para a administração no fluxo normal.')}</div><div class="panel grid gap-4"><h3>Histórico operacional</h3><div class="timeline"><div><strong>Depósito recebido</strong><p class="muted text-xs">${fmt(m.created)}</p></div><div><strong>Pagamento ${esc(m.payment.toLowerCase())}</strong></div><div><strong>Preservação ${esc(m.pres.toLowerCase())}</strong></div><div><strong>Estado atual: ${esc(m.status)}</strong></div></div></div></div><div class="mt-5">${button('Voltar','/admin/depositos','ghost','back')}</div>`}
+const people=[['USR-0001','Ana Exemplo','ana@example.test','Verificado'],['USR-0002','Bruno Exemplo','bruno@example.test','Verificado'],['USR-0003','Clara Exemplo','clara@example.test','Pendente']];
+function adminUsers(){return `${title('ADMIN / USUÁRIOS','Usuários','Consulta de contas e contatos fictícios.')} ${filterTable(people.map(p=>({search:p.join(' '),status:p[3],cells:[p[0],p[1],p[2],chip(p[3],p[3]==='Verificado'?'success':'warning'),action('Detalhes','user-detail:'+p[0],'ghost small','eye')]})),['Verificado','Pendente'],['ID','Nome','E-mail principal','Situação','Ação'])}`}
+function adminPayments(){return `${title('ADMIN / PAGAMENTOS','Pagamentos','Acompanhamento e conciliação. Gateway não definido.')} ${filterTable([...state.mem.map(m=>({id:'PAY-'+m.id.slice(-6),dep:m.id,method:'PIX',price:cap(m.cap).price,status:m.payment})),{id:'PAY-000199',dep:'DEP-000199',method:'Crédito',price:29.9,status:'Em conciliação'}].map(p=>({search:Object.values(p).join(' '),status:p.status,cells:[p.id,p.dep,p.method,brl(p.price),chip(p.status,tone(p.status)),action('Detalhes','payment-detail:'+p.id,'ghost small','eye')]})),['Confirmado','Pendente','Em conciliação','Recusado'],['Pagamento','Depósito','Meio','Valor','Situação','Ação'])}<div class="mt-4">${notice('Pagamentos confirmados ou em conciliação não podem ter seus arquivos temporários removidos automaticamente.')}</div>`}
+const jobs=[['NOT-001','Confirmação de selamento','E-mail','Entregue'],['NOT-002','Abertura','WhatsApp','Entregue'],['NOT-003','Comunicação semestral','E-mail','Falha'],['NOT-004','Lembrete dia 83','WhatsApp','Pendente']];
+function adminNotifications(){return `${title('ADMIN / NOTIFICAÇÕES','Notificações','Acompanhamento das entregas e falhas.')} ${filterTable(jobs.map(j=>({search:j.join(' '),status:j[3],cells:[j[0],j[1],j[2],chip(j[3],tone(j[3])),j[3]==='Falha'?action('Simular reenvio','retry:'+j[0],'outline small'):action('Detalhes','notice-detail:'+j[0],'ghost small')]})),['Entregue','Falha','Pendente'],['ID','Evento','Canal','Situação','Ação'])}<div class="mt-4">${notice('A falha de notificação não impede a abertura automática. Reenvios e agrupamentos ainda dependem de definição.')}</div>`}
+function adminOpenings(){return `${title('ADMIN / ABERTURAS','Aberturas','Abertura automática na data prevista.')}<div class="panel">${table(['Cápsula','Data','Situação','Ação'],state.caps.filter(c=>c.status!=='Rascunho').map(c=>[esc(c.name),fmt(c.date),chip(c.status==='Aberta'?'Concluído':'Agendada',c.status==='Aberta'?'success':'info'),button('Detalhes','/admin/capsulas/'+c.id,'ghost small','eye')]))}</div><div class="mt-4">${notice('O horário de referência e o corte de pagamentos em trânsito ainda precisam ser ratificados. Não há ação de abertura antecipada.')}</div>`}
+function adminExtensions(){let arr=state.mem.filter(m=>m.status==='Expirada'||m.status==='Aguardando autorização'||m.extended);return `${title('ADMIN / PRORROGAÇÕES','Prorrogações','Análise excepcional de 30 dias, com validação do titular e conteúdo.')}<div class="panel">${arr.length?table(['Depósito','Situação','Prazo','Ação'],arr.map(m=>[m.id,chip(m.extended?'Autorizada':'Pendente',m.extended?'success':'warning'),m.extended?'+30 dias (demo)':'Em análise',m.extended?'—':action('Analisar','extend:'+m.id,'outline small')])):'<p class="muted">Nenhuma solicitação pendente.</p>'}</div><div class="mt-4">${notice('Prorrogação não é automática nem garantida. Marco inicial, repetição e granularidade final permanecem pendentes.')}</div>`}
+function adminDeletions(){let arr=state.mem.filter(m=>m.status==='Expirada'||m.status==='Aguardando autorização'||m.status==='Excluída');return `${title('ADMIN / EXCLUSÕES','Exclusões definitivas','Fila de conteúdo expirado. Nenhuma exclusão automática de conteúdo selado.')}<div class="panel">${arr.length?table(['Depósito','Situação','Elegibilidade','Ação'],arr.map(m=>[m.id,chip(m.status==='Excluída'?'Excluída':m.authorized?'Autorizada':'Aguardando autorização',m.status==='Excluída'?'danger-tone':'warning'),m.status==='Excluída'?'Concluída':'Verificação requerida',m.status==='Excluída'?'—':m.authorized?action('Simular worker','delete-worker:'+m.id,'outline small'):action('Autorizar exclusão','delete-auth:'+m.id,'danger small','trash')])):'<p class="muted">Fila vazia.</p>'}</div><div class="mt-4">${notice('Exclusão exige autorização explícita, validação de elegibilidade e auditoria. O worker só confirma conclusão após verificar todas as cópias.','warn')}</div>`}
+function adminMonitor(){return `${title('ADMIN / SISTEMA','Monitoramento','Saúde operacional e incidentes · métricas simuladas.',action('Atualizar cenário','monitor-refresh','outline','activity'))}<div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">${[['API pública','Operacional','Resposta de exemplo: 120 ms'],['PostgreSQL','Operacional','Conexão simulada'],['Workers / Solid Queue','Operacional','3 tarefas em fila (demo)'],['Agendador','Operacional','Aberturas monitoradas'],['Storage primário','Operacional','Verificação de integridade fictícia'],['Storage secundário','Atenção','Exemplo de falha de verificação'],['Backups PostgreSQL','Operacional','Backup diário / PITR (conceito)'],['Notificações','Atenção','1 entrega falhou'],['Pagamentos','Atenção','1 conciliação pendente']].map(([n,s,d])=>`<div class="panel grid gap-3"><div class="flex items-center justify-between gap-2"><span class="accent">${I('activity')}</span>${chip(s,s==='Operacional'?'success':'warning')}</div><h3>${n}</h3><p class="muted text-sm">${d}</p></div>`).join('')}</div><div class="panel mt-6 grid gap-3"><h3>Incidentes</h3><div class="notice warn">${I('warning')}<div><strong>Falha de verificação no storage secundário (fictícia)</strong><p class="muted text-sm mt-1">Preservar a cópia íntegra, alertar a operação e validar reparação.</p></div></div>${action('Consultar registro de incidente','incident-detail','outline','eye')}</div>`}
+function adminAudit(){let events=[...state.audit,{time:'15/12/2026 09:00',name:'Acesso administrativo de exemplo',target:'DEMO',actor:'admin-demo'},{time:'15/12/2026 08:55',name:'Verificação de integridade (exemplo)',target:'DEP-000184',actor:'worker-demo'}];return `${title('ADMIN / SISTEMA','Auditoria','Histórico de ações sensíveis. Sem segredos ou conteúdo privado.')} ${filterTable(events.map(e=>({search:Object.values(e).join(' '),status:'Registrado',cells:[esc(e.time),esc(e.name),esc(e.target),esc(e.actor)]})),['Registrado'],['Data','Evento','Referência','Responsável'])}`}
+function adminSettings(){return `${title('ADMIN / SISTEMA','Configurações','Preferências operacionais e referência de segurança.')}<div class="grid gap-4 lg:grid-cols-2"><div class="panel grid gap-4"><h3>Segurança administrativa</h3>${chip('2FA obrigatório','success')}<p class="muted">Ambiente privado, conta separada e acesso por VPN/firewall na arquitetura real.</p>${action('Consultar sessão simulada','admin-session','outline')}</div><div class="panel grid gap-4"><h3>Ambiente</h3><p class="muted">DEV · Dados fictícios · Integrações desativadas</p>${notice('Fornecedores, credenciais, chaves e parâmetros finais não são configurados nesta demonstração.')}</div><div class="panel grid gap-4"><h3>Preferências visuais</h3>${action('Alternar tema','theme','outline','sun')}${action('Recolher/expandir sidebar','admin-menu','outline','menu')}</div></div>`}
+function notFound(){return `<div class="panel grid gap-4"><h2>Página não encontrada.</h2><p class="muted">Escolha outra área do protótipo.</p>${button('Voltar ao início',isAdmin()?'/admin':'/','primary')}</div>`}
+function adminContent(){const r=route(),p=r.split('/');if(r==='/admin')return adminDash();if(r==='/admin/capsulas')return adminCaps();if(r==='/admin/capsulas/nova')return adminCapForm();if(p[2]==='capsulas'&&p[3]&&p[4]==='editar')return adminCapForm(p[3]);if(p[2]==='capsulas'&&p[3])return adminCapDetail(p[3]);if(r==='/admin/depositos')return adminDeposits();if(p[2]==='depositos'&&p[3])return adminDeposit(p[3]);return ({'/admin/usuarios':adminUsers,'/admin/pagamentos':adminPayments,'/admin/notificacoes':adminNotifications,'/admin/aberturas':adminOpenings,'/admin/prorrogacoes':adminExtensions,'/admin/exclusoes':adminDeletions,'/admin/monitoramento':adminMonitor,'/admin/auditoria':adminAudit,'/admin/configuracoes':adminSettings}[r]||notFound)()}
+function webContent(){let r=route();if(r==='/')return home();if(r==='/catalogo')return catalog();if(r.startsWith('/catalogo/'))return capsuleDetail(r.split('/')[2]);if(r.startsWith('/memorias/'))return memoryDetail(r.split('/')[2]);return ({'/login':()=>login(),'/cadastro':register,'/verificar':verify,'/recuperar':recover,'/conta':account,'/memorias':memories,'/perfil':profile,'/notificacoes':notifications,'/checkout':checkout,'/como-funciona':()=>infoPage('como-funciona'),'/ajuda':()=>infoPage('ajuda'),'/privacidade':()=>infoPage('privacidade'),'/termos':()=>infoPage('termos')}[r]||(()=>`<div class="wrap page">${notFound()}</div>`))()}
+function admin2fa(){return `<div class="wrap page"><div class="auth panel grid gap-4"><div class="eyebrow">ADMIN / 2FA</div><h1 class="text-4xl">Verificação em duas etapas.</h1><p class="muted">Digite o código fictício já preenchido para testar o acesso administrativo.</p><form id="admin-2fa" class="grid gap-4">${field('Código de demonstração','otp','text','123456','required inputmode="numeric" pattern="[0-9]{6}"')}<button class="btn primary">Validar e acessar</button></form>${notice('O método real de 2FA ainda deverá ser homologado. Nenhuma autenticação segura acontece neste arquivo.')}</div></div>`}
+let lastRoute='';function render(){const r=route();if(r!==lastRoute){state.webMenu=false;state.adminMenu=false;state.adminSearch='';state.adminFilter='Todos';state.adminPage=1;lastRoute=r;window.scrollTo(0,0)}document.documentElement.classList.toggle('light',state.theme==='light');document.body.classList.toggle('customer',state.customer&&!isAdmin()&&r!=='/checkout');if(isAdmin()){if(!state.admin&&r!=='/admin/2fa'){ $('#app').innerHTML=adminHeader()+`<main id="main" tabindex="-1">${login(true)}</main>`;return}if(r==='/admin/2fa'&&!state.admin){$('#app').innerHTML=adminHeader()+`<main id="main" tabindex="-1">${admin2fa()}</main>`;return}$('#app').innerHTML=adminHeader()+`<div class="flex min-h-screen">${sidebar()}<main id="main" tabindex="-1" class="admin-main">${adminContent()}</main></div>`}else{if(!state.customer&&(/^\/(conta|memorias|perfil|notificacoes|checkout)(\/|$)/.test(r))){$('#app').innerHTML=header()+`<main id="main" tabindex="-1">${login()}</main>`+footer();return}$('#app').innerHTML=header()+`<main id="main" tabindex="-1">${webContent()}</main>`+footer()+(r==='/checkout'?'':mobileNav());catalogGrid();if(r==='/checkout'&&state.checkout.step===1){const dz=$('#dropzone');dz?.addEventListener('dragover',e=>e.preventDefault());dz?.addEventListener('drop',e=>{e.preventDefault();if(e.dataTransfer.files[0])handleVideo(e.dataTransfer.files[0])})}}}
+function toast(text){const el=$('#notifications');el.innerHTML=`<div class="toast">${I('info')}<span>${esc(text)}</span><button data-act="dismiss-toast" aria-label="Fechar aviso">${I('close')}</button></div>`;clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.innerHTML='',5000)}
+let modalHandler=null;function modal(h,html,confirm='',handler=null,critical=false){const d=$('#modal');modalHandler=handler;d.innerHTML=`<div class="flex items-center justify-between gap-2 mb-3"><h2 id="modal-title" class="text-2xl">${esc(h)}</h2><button class="btn ghost small" data-act="close-modal" aria-label="Fechar">${I('close')}</button></div><div class="grid gap-3">${html}</div><div class="flex flex-wrap justify-end gap-2 mt-5">${action('Fechar','close-modal','outline')}${confirm?action(confirm,'confirm-modal',critical?'danger':'primary'):''}</div>`;if(!d.open)d.showModal()}
+function audit(name,target){state.audit.unshift({time:'15/12/2026 · demo',name,target,actor:'admin-demo'})}
+let verifiedContacts=new Set();function handleVideo(file){if(!file.type.startsWith('video/')){toast('Selecione um arquivo de vídeo de teste.');return}if(state.videoUrl)URL.revokeObjectURL(state.videoUrl);state.videoUrl=URL.createObjectURL(file);state.videoName=file.name;state.videoDuration=null;state.checkout.demo=false;render();let v=document.createElement('video');v.preload='metadata';v.onloadedmetadata=()=>{state.videoDuration=Number.isFinite(v.duration)?v.duration:null;render();if(!state.videoDuration||state.videoDuration>60)toast('Vídeo inválido ou acima de 60 segundos. Selecione outro.');else toast('Duração local validada. Compressão e validação de backend são simuladas.')};v.onerror=()=>{state.videoDuration=null;render();toast('Não foi possível ler este vídeo. Use o vídeo fictício.')};v.src=state.videoUrl}
+function start(id){if(cap(id).status!=='Ativa')return;state.selected=id;state.checkout={step:0,approved:false,preserved:false,paid:false,sealed:false,method:'pix',title:'',message:'',demo:true};if(state.videoUrl)URL.revokeObjectURL(state.videoUrl);state.videoUrl=null;state.videoDuration=null;state.videoName='';if(!state.customer){state.afterLogin='/checkout';nav('/login')}else nav('/checkout')}
+function simulatePlay(){const e=$('#demo-play');if(e){e.textContent='Reprodução ilustrativa iniciada — nenhum vídeo pessoal é utilizado.';toast('Prévia fictícia.');} }
+function act(a){const [k,...rest]=a.split(':'),v=rest.join(':');let s=state.checkout;switch(k){case 'theme':state.theme=state.theme==='dark'?'light':'dark';render();break;case 'switch-web':nav('/');break;case 'switch-admin':nav('/admin');break;case 'reset':modal('Reiniciar demonstração?','<p>As alterações simuladas serão descartadas.</p>','Reiniciar',()=>location.reload());break;case 'web-menu':state.webMenu=!state.webMenu;render();break;case 'admin-menu':if(innerWidth<768)state.adminMenu=!state.adminMenu;else state.adminCompact=!state.adminCompact;render();break;case 'logout':state.customer=false;nav('/');break;case 'admin-logout':state.admin=false;nav('/admin');break;case 'dismiss-toast':$('#notifications').innerHTML='';break;case 'close-modal':$('#modal').close();modalHandler=null;break;case 'confirm-modal':{const h=modalHandler;$('#modal').close();modalHandler=null;h?.();break}case 'add-email':{let el=$('#extra-mails');if(el&&el.children.length<3){let i=el.children.length+3;el.insertAdjacentHTML('beforeend',field('E-mail alternativo '+i,'reg-email'+i,'email','','required'));if(el.children.length===3)document.querySelector('[data-act="add-email"]').disabled=true}break}case 'verify':verifiedContacts.add(v);{let b=document.querySelector(`[data-act="verify:${v}"]`);b.textContent='Verificado ✓';b.disabled=true;if(verifiedContacts.size===state.contact.length+1)$('#finish-verify').disabled=false}break;case 'finish-verify':if(verifiedContacts.size!==state.contact.length+1)return;state.customer=true;state.verified=true;nav(state.afterLogin||'/conta');state.afterLogin=null;toast('Cadastro fictício concluído.');break;case 'start':start(v);break;case 'next-step':if(s.step===0||s.step===3&&s.preserved){s.step++;render()}break;case 'prev-step':if(s.step>0&&s.step<5){s.step--;if(s.step<=2){s.approved=false;s.preserved=false;s.paid=false}render()}break;case 'demo-video':s.demo=true;render();toast('Vídeo fictício selecionado.');break;case 'process-video':if(s.demo||state.videoDuration>0&&state.videoDuration<=60){s.step=2;render();toast('Processamento simulado concluído.')}break;case 'preserve':if(s.approved){s.preserved=true;render();toast('Cópias temporárias verificadas (simulação).')}break;case 'method':s.method=v;render();break;case 'pay':if(s.approved&&s.preserved){s.paid=true;s.step=5;render()}break;case 'pay-pending':$('#payment-feedback').innerHTML=notice('Pagamento pendente. A memória não foi selada.','warn');break;case 'pay-fail':$('#payment-feedback').innerHTML=notice('Pagamento não confirmado. Nenhuma memória foi selada.','error');break;case 'seal':if(s.paid&&s.preserved&&s.approved&&!s.sealed){s.id='DEP-'+String(185+state.mem.length-initialMem.length).padStart(6,'0');s.sealed=true;state.mem.unshift({id:s.id,title:s.title||'Memória sem título',cap:state.selected,status:'Selada',payment:'Confirmado',pres:'Verificada',created:now});cap(state.selected).count++;if(state.videoUrl){URL.revokeObjectURL(state.videoUrl);state.videoUrl=null} s.message='';render();toast('Selamento fictício confirmado.')}break;case 'play-demo':simulatePlay();break;case 'download-demo':toast('Download apenas simulado. Nenhum arquivo privado ou de vídeo foi gerado.');break;case 'memfilter':state.filter=v;render();break;case 'customer-2fa':modal('2FA opcional','<p>Configuração fictícia de autenticação em duas etapas. Método final sujeito a validação.</p>','Simular ativação',()=>toast('Preferência simulada.'));break;case 'export':modal('Exportação de dados','<p>Solicitação de dados pessoais sujeita a validação de identidade. Não há arquivos reais.</p>','Simular solicitação',()=>toast('Solicitação fictícia registrada.'));break;case 'account-delete':modal('Exclusão de conta','<p>A exclusão exige validação de identidade e análise administrativa se houver memórias seladas. Não permite abertura antecipada.</p>','Simular solicitação',()=>toast('Solicitação fictícia registrada.'),true);break;case 'clear-admin-filter':state.adminSearch='';state.adminFilter='Todos';state.adminPage=1;render();break;case 'admin-page':state.adminPage+=Number(v);render();break;case 'suspend':case 'resume':modal(k==='suspend'?'Suspender novas vendas?':'Reativar vendas?', '<p>Esta ação simulada não altera os depósitos existentes nem a data de abertura.</p>','Confirmar',()=>{cap(v).status=k==='suspend'?'Suspensa':'Ativa';audit(k==='suspend'?'Vendas suspensas':'Vendas reativadas',v);render();toast('Situação fictícia atualizada.')});break;case 'publish':modal('Simular publicação','<p>Checklist técnico ilustrativo. Nenhuma chave ou armazenamento real será configurado.</p><label class="check"><input id="pub-check" type="checkbox">Confirmo que as verificações foram simuladas.</label>','Publicar (demo)',()=>{if(!$('#pub-check')?.checked){toast('Marque a confirmação.');return}if(!(cap(v).price>0)){toast('Defina um preço válido antes da publicação.');return}cap(v).status='Ativa';audit('Publicação simulada',v);render()});break;case 'user-detail':{const p=people.find(x=>x[0]===v);modal('Conta de exemplo',`<p>${esc(p[1])} · ${esc(p[0])}</p><p>${esc(p[2])}</p><p class="muted">Contatos e verificações fictícios. Nenhuma memória privada é exibida.</p>`);break}case 'payment-detail':modal('Pagamento '+v,'<p>Conciliação e dados de transação ilustrativos. Nenhum dado de cartão é armazenado neste protótipo.</p>');break;case 'retry':{const j=jobs.find(x=>x[0]===v);j[3]='Entregue';audit('Reenvio simulado',v);render();toast('Entrega fictícia registrada.');break}case 'notice-detail':modal('Notificação '+v,'<p>Evento e canal fictícios. Nenhuma comunicação foi enviada.</p>');break;case 'extend':modal('Analisar prorrogação','<p>Exceção de 30 dias. A titularidade e a integridade do conteúdo devem ser validadas.</p><label class="check"><input id="extend-check" type="checkbox">Simular elegibilidade verificada.</label>','Autorizar (demo)',()=>{if(!$('#extend-check')?.checked){toast('Confirme a elegibilidade.');return}const m=mem(v);if(!m||m.status!=='Expirada'&&m.status!=='Aguardando autorização')return;if(m.authorized){toast('Exclusão já autorizada; exige análise da corrida no backend.');return}m.status='Disponível';m.extended=true;m.until='2027-01-14';audit('Prorrogação simulada',v);render();toast('Prorrogação fictícia autorizada.')});break;case 'delete-auth':modal('Autorizar exclusão definitiva','<p>Operação crítica. Somente conteúdo expirado e elegível pode ser autorizado. A remoção depende de worker e verificação das cópias.</p><label class="check"><input type="checkbox" id="delete-check">Simular reautenticação e elegibilidade.</label><div class="field"><label for="delete-text">Digite EXCLUIR para confirmar</label><input id="delete-text" autocomplete="off"></div>','Autorizar (demo)',()=>{if(!$('#delete-check')?.checked||$('#delete-text')?.value!=='EXCLUIR'){toast('Confirmação incompleta.');return}const m=mem(v);if(!m||m.status!=='Expirada'&&m.status!=='Aguardando autorização')return;m.authorized=true;m.status='Aguardando autorização';audit('Autorização de exclusão simulada',v);render();toast('Autorização registrada; nenhuma remoção real.')},true);break;case 'delete-worker':{const m=mem(v);if(m?.authorized&&m.status==='Aguardando autorização'){m.status='Excluída';audit('Worker: todas as cópias simuladas removidas',v);render();toast('Exclusão fictícia concluída.')}break}case 'monitor-refresh':toast('Cenário de monitoramento atualizado (dados fixos fictícios).');break;case 'incident-detail':modal('Incidente INC-DEMO-001','<p>Storage secundário: falha fictícia de integridade. O fluxo real deve preservar cópias íntegras e verificar reparação antes de encerrar.</p>');break;case 'admin-session':modal('Sessão administrativa','<p>Conta de exemplo · 2FA simulado · sem VPN real.</p>');break;}}
+// Eventos delegados, sem dependências ou chamadas de rede.
+document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(b&&!b.disabled){e.preventDefault();act(b.dataset.act)}});
+document.addEventListener('submit',e=>{e.preventDefault();let f=e.target,fd=new FormData(f);switch(f.id){case 'login':state.customer=true;state.verified=true;nav(state.afterLogin||'/conta');state.afterLogin=null;toast('Sessão fictícia iniciada.');break;case 'register':state.name=String(fd.get('reg-name')).split(' ')[0];state.contact=[...fd.entries()].filter(([k])=>k.startsWith('reg-email')).map(([,v])=>String(v));if(new Set(state.contact.map(x=>x.toLowerCase())).size!==state.contact.length){toast('Use e-mails distintos.');return}state.whatsapp=String(fd.get('reg-phone'));verifiedContacts=new Set();nav('/verificar');break;case 'recover':toast('Recuperação simulada.');nav('/login');break;case 'profile':{const vals=[...fd.entries()].filter(([k])=>k.startsWith('profile-email')).map(([,v])=>String(v));if(new Set(vals.map(x=>x.toLowerCase())).size!==vals.length){toast('Use e-mails distintos.');return}modal('Validar alteração de contatos','<p>Na aplicação real, a identidade e o novo contato devem ser verificados; os contatos anteriores são notificados.</p>','Simular validação',()=>{state.name=String(fd.get('profile-name'));state.contact=vals;state.whatsapp=String(fd.get('profile-phone'));render();toast('Alterações fictícias salvas.')});break}case 'review':state.checkout.approved=true;state.checkout.title=String(fd.get('mem-title'));state.checkout.message=String(fd.get('mem-message'));state.checkout.step=3;render();break;case 'admin-login':nav('/admin/2fa');break;case 'admin-2fa':if(fd.get('otp')!=='123456'){toast('Use o código de demonstração 123456.');return}state.admin=true;audit('Login com 2FA simulado','DEMO');nav('/admin');break;case 'capsule-form':{const id=f.dataset.id,date=String(fd.get('cap-date'));if(!id&&date<=now){toast('Escolha data futura para este cenário.');return}const c=id?cap(id):{id:'CAP-'+Date.now(),count:0,status:'Rascunho'};c.name=String(fd.get('cap-name'));c.desc=String(fd.get('cap-desc'));if(!id||c.count===0)c.date=date;c.year=Number(c.date.slice(0,4));c.price=Number(fd.get('cap-price'));if(!id)state.caps.push(c);audit(id?'Cápsula editada (demo)':'Rascunho criado (demo)',c.id);nav('/admin/capsulas/'+c.id);toast('Cápsula fictícia salva.');break}}});
+document.addEventListener('input',e=>{if(e.target.id==='catalog-search'){state.search=e.target.value;catalogGrid()}if(e.target.id==='admin-search'){state.adminSearch=e.target.value;state.adminPage=1;const pos=e.target.selectionStart;render();const inp=$('#admin-search');inp?.focus();inp?.setSelectionRange(pos,pos)}});
+document.addEventListener('change',e=>{if(e.target.id==='catalog-sort')catalogGrid();if(e.target.id==='admin-filter'){state.adminFilter=e.target.value;state.adminPage=1;render()}if(e.target.id==='video-file'&&e.target.files[0])handleVideo(e.target.files[0])});
+$('#skip').addEventListener('click',e=>{e.preventDefault();$('#main')?.focus()});window.addEventListener('hashchange',render);render();
+</script></body></html>

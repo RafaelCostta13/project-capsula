@@ -27,6 +27,38 @@ Skills não autorizam ampliar o RF. Não duplique suas instruções em relatóri
 - Não apagar conteúdo selado automaticamente, nem permitir abertura antecipada ordinária. Respeite as condições de pagamento e preservação antes do selamento.
 - Filtre segredos e dados privados de logs, erros e telemetria; sem CORS universal permissivo. Não exponha objetos privados diretamente.
 
+## Design System e UX
+
+A documentação oficial de design está localizada em `docs/design/`.
+
+Antes de implementar ou modificar interfaces gráficas, consulte
+os documentos pertinentes à tarefa:
+
+- docs/design/DESIGN_SYSTEM_CORE.md
+- docs/design/DESIGN_SYSTEM.md
+- docs/design/DESIGN_TOKENS.json
+- docs/design/COMPONENTS.md
+- docs/design/UX_WEB.md
+- docs/design/UX_ADMIN.md
+- docs/design/ACCESSIBILITY.md
+- docs/design/MOTION_DESIGN.md
+
+O protótipo aprovado está localizado em `docs/design/prototype/`.
+
+Diretrizes obrigatórias:
+
+- Priorizar Tailwind CSS, Flowbite e Flowbite Icons.
+- Reutilizar componentes e padrões existentes.
+- Respeitar a identidade visual Digital Ocean.
+- Respeitar a regra cromática 60-30-10.
+- Não introduzir novos padrões visuais sem justificativa.
+- Consultar apenas os documentos pertinentes à tarefa.
+- Manter a documentação atualizada quando houver alterações.
+- Utilizar o protótipo como referência visual e de navegação,
+  não como código de produção.
+- Em caso de conflito, respeitar as regras de negócio,
+  arquitetura e segurança oficiais do projeto.
+
 ## Fluxo de trabalho
 
 1. Inspecione estado do repositório, RF, dependências e documentação relevante.
