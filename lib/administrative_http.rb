@@ -32,7 +32,11 @@ class AdministrativeHttp < AuthenticationHttp
 
   def call(env)
     path = env["PATH_INFO"]
-    return @app.call(env) if HEALTH.include?(path)
+    if HEALTH.include?(path)
+      return administrative_health(env) if ApiProfile.admin? && env["REQUEST_METHOD"] == "GET"
+
+      return @app.call(env)
+    end
     return public_dispatch(env, path) unless ApiProfile.private_http?
 
     request_method = env["REQUEST_METHOD"]
@@ -78,6 +82,17 @@ class AdministrativeHttp < AuthenticationHttp
   end
 
   private
+
+  def administrative_health(env)
+    origin = env["HTTP_ORIGIN"]
+    cors = origin ? cors_headers(Administration::Configuration.authentication, origin) : {}
+    return administrative_rejection(403, env, cors) if origin && cors.empty?
+
+    status, headers, body = @app.call(env)
+    vary = Array(headers["vary"]).flat_map { |value| value.split(",").map(&:strip) }
+    headers = headers.merge("vary" => [ *vary, "Origin" ].uniq(&:downcase).join(", "))
+    [ status, headers.merge(cors.except("access-control-allow-credentials")), body ]
+  end
 
   def capsule_route(path, method)
     if Rails.env.local? && [ CAPSULE_KEY_STATUS, CAPSULE_NONCE_STATUS, STORAGE_READ ].any? { |pattern| pattern.match?(path) }
