@@ -20,8 +20,8 @@ MASTER sintética correspondente no utilitário. A derivação ocorre no Key Man
 
 Para uma cápsula legada de DEV ou TEST, confirme o UUID original e a ausência de
 uma associação criptográfica mantida fora da API. Use `POST` no caminho de
-consulta com corpo `{}`, sessão com MFA e `capsules.create`, cabeçalhos `Origin`
-e `X-CSRF-Token`. O cadastro disputa a mesma linha PostgreSQL que a edição e as
+consulta com `authorization_token` da prova `capsule_params_backfill` vinculada
+ao UUID, sessão com MFA e `capsules.create` e cabeçalhos `Origin` e `X-CSRF-Token`. O cadastro disputa a mesma linha PostgreSQL que a edição e as
 operações de depósito. A resposta repetida devolve os parâmetros já persistidos.
 O PostgreSQL verifica compromissos comerciais e histórico de parâmetros na
 auditoria. [Contrato administrativo](../api/admin.openapi.yaml)

@@ -3,7 +3,7 @@ module Api
     module Admin
       class SessionsController < BaseController
         RESTRICTED_ACTIONS = %w[complete initial_setup repair_setup confirm_restricted cancel_context].freeze
-        SESSION_ACTIONS = %w[identity logout proof change_password replacement confirm_replacement renew_codes].freeze
+        SESSION_ACTIONS = %w[logout proof change_password replacement confirm_replacement renew_codes].freeze
 
         before_action :require_declared_access
 
@@ -63,7 +63,7 @@ module Api
         end
 
         def identity
-          render json: flow.identity(@session, ip:)
+          render json: flow.identity(request.cookies[session_cookie], ip:)
         end
 
         def logout
@@ -75,15 +75,18 @@ module Api
         def proof
           purpose = input["purpose"]
           custody_proof = purpose == Administration::Policy::KEY_PROVISION_PROOF
-          body = input(custody_proof ? %w[capsule_uuid password purpose totp] : %w[password purpose totp])
+          resource_bound = Administration::Policy::RESOURCE_PROOFS.include?(purpose)
+          body = input(resource_bound ? %w[capsule_uuid password purpose totp] : %w[password purpose totp])
           uuid = body["capsule_uuid"]
-          if custody_proof && !(Rails.env.local? && uuid.is_a?(String) && CapsuleCryptography::KeyCustody::UUID.match?(uuid))
+          uuid_format = custody_proof ? CapsuleCryptography::KeyCustody::UUID : Capsule::UUID_FORMAT
+          if (resource_bound && !(uuid.is_a?(String) && uuid_format.match?(uuid))) ||
+              ((custody_proof || purpose == Administration::Policy::PARAMETERS_BACKFILL) && !Rails.env.local?)
             raise InvalidInput
           end
           raise InvalidInput unless Administration::Policy::PROOF_PURPOSES.include?(purpose) &&
             Authentication::PasswordPolicy.valid_input?(body["password"])
 
-          value = flow.proof(@session, purpose:, password: body["password"], totp: totp!(body["totp"]), ip:, capsule_uuid: uuid)
+          value = flow.proof(@session, purpose:, password: body["password"], totp: totp!(body["totp"]), ip:, capsule_uuid: uuid&.downcase)
           return invalid_authentication unless value
 
           render json: { authorization_token: value }, status: :created
@@ -116,9 +119,9 @@ module Api
         private
 
         def require_declared_access
-          return if action_name == "login"
+          return if %w[login identity].include?(action_name)
           return require_context if RESTRICTED_ACTIONS.include?(action_name)
-          return require_session(csrf: action_name != "identity") if SESSION_ACTIONS.include?(action_name)
+          return require_session(csrf: true) if SESSION_ACTIONS.include?(action_name)
 
           failure(403)
         end

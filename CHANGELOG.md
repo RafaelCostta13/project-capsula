@@ -1,5 +1,10 @@
 # Changelog
 
+## [Não publicado]
+
+- RF026. Sessão administrativa com inatividade padrão de 30 minutos e máximo absoluto de oito horas. A consulta de sessão usa cota própria de 60 por minuto por identidade no PostgreSQL.
+- Provas de senha e TOTP para criação, edição, capas, transições e cadastro legado de parâmetros. OpenAPI administrativo 1.16.0.
+
 ## [0.24.0] — 2026-12-14
 
 - Agendamento limitado de HEAD e SHA-256 integral de envelopes preservados. Saúde de réplicas, incidentes e indicadores operacionais.

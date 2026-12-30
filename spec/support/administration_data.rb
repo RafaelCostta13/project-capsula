@@ -8,7 +8,7 @@ module AdministrationData
     Authentication::Configuration.new(env: {
       "AUTH_ALLOWED_ORIGINS" => ORIGIN, "AUTH_COOKIE_SECURE" => "false",
       "AUTH_RATE_LIMIT_HMAC_SECRET" => "d4" * 32,
-      "AUTH_USER_SESSION_TTL_SECONDS" => "28800", "AUTH_USER_IDLE_TIMEOUT_SECONDS" => "900"
+      "AUTH_USER_SESSION_TTL_SECONDS" => "28800", "AUTH_USER_IDLE_TIMEOUT_SECONDS" => "1800"
     })
   end
 

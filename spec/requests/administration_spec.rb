@@ -189,7 +189,8 @@ RSpec.describe "Autenticação administrativa no perfil privado", type: :request
     admin, _, secret = enabled_admin
     login_with_totp(admin, secret)
     issued = AdminSession.sole.expires_at
-    travel 890.seconds
+    expect(issued).to eq(8.hours.from_now)
+    travel 1790.seconds
     obtain_proof(secret, "password_change")
     travel 12.seconds
     get "#{path}/me"
@@ -198,6 +199,80 @@ RSpec.describe "Autenticação administrativa no perfil privado", type: :request
     travel_to(issued)
     get "#{path}/me"
     expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "registra atividade autorizada mesmo dentro do primeiro minuto" do
+    admin, _, secret = enabled_admin(role: "capsule_operator")
+    login_with_totp(admin, secret)
+    travel 1.second
+    get "/api/v1/admin/capsules"
+    expect(response).to have_http_status(:ok)
+    expect(AdminSession.sole.last_seen_at).to eq(Time.current)
+    travel 1799.seconds
+    get "#{path}/me"
+    expect(response).to have_http_status(:ok)
+    travel 1.second
+    get "#{path}/me"
+    expect(response).to have_http_status(:unauthorized)
+  end
+
+  it "confirma sessão sem renovar a inatividade, inclusive no segundo anterior ao vencimento" do
+    admin, _, secret = enabled_admin(role: "identity_reader")
+    login_with_totp(admin, secret)
+    last_seen = AdminSession.sole.last_seen_at
+    travel 1799.seconds
+    get "#{path}/me"
+    expect(response).to have_http_status(:ok)
+    expect(AdminSession.sole.last_seen_at).to eq(last_seen)
+    travel 1.second
+    get "#{path}/me"
+    expect(response).to have_http_status(:unauthorized)
+    expect(AdminSession.sole.last_seen_at).to eq(last_seen)
+  end
+
+  it "compartilha 60 consultas por titular entre sessões e retoma na janela seguinte" do
+    admin, _, secret = enabled_admin(role: "identity_reader")
+    login_with_totp(admin, secret)
+    first = cookies["capsule_admin_session_dev"]
+    travel 30.seconds
+    login_with_totp(admin, secret)
+    limits = AdminRateLimit.where.not(scope: "session_query_identity").pluck(:id, :attempts_count)
+    second = cookies["capsule_admin_session_dev"]
+    60.times do |i|
+      cookies["capsule_admin_session_dev"] = i.even? ? first : second
+      get "#{path}/me"
+      expect(response).to have_http_status(:ok)
+    end
+    get "#{path}/me", headers: { "Origin" => origin }
+    expect(response).to have_http_status(:too_many_requests)
+    expect(response.headers["Retry-After"]).to eq("30")
+    expect(response.headers["Access-Control-Expose-Headers"]).to eq("Retry-After")
+    get "#{path}/me", headers: { "Origin" => "http://localhost:5173" }
+    expect(response).to have_http_status(:forbidden)
+    expect(response.headers["Access-Control-Expose-Headers"]).to be_nil
+    expect(AdminRateLimit.where.not(scope: "session_query_identity").pluck(:id, :attempts_count)).to match_array(limits)
+    travel 30.seconds
+    get "#{path}/me"
+    expect(response).to have_http_status(:ok)
+  end
+
+  it "limita consultas inválidas por IP sem bloquear outra identidade válida na mesma origem" do
+    30.times do
+      get "#{path}/me"
+      expect(response).to have_http_status(:unauthorized)
+    end
+    get "#{path}/me"
+    expect(response).to have_http_status(:too_many_requests)
+    expect(response.headers["Access-Control-Expose-Headers"]).to be_nil
+
+    admin, _, secret = enabled_admin
+    login_with_totp(admin, secret)
+    allow(ENV).to receive(:fetch).and_call_original
+    allow(ENV).to receive(:fetch).with("ADMIN_SESSION_QUERY_LIMIT", "60").and_return("1")
+    get "#{path}/me"
+    expect(response).to have_http_status(:ok)
+    get "#{path}/me"
+    expect(response).to have_http_status(:too_many_requests)
   end
 
   it "protege Origin e CSRF e aplica prazo de contexto, inatividade e falha fechada" do
@@ -211,7 +286,7 @@ RSpec.describe "Autenticação administrativa no perfil privado", type: :request
     submit("mfa", { totp: totp_for(secret) }, csrf: context_csrf)
     expect(response).to have_http_status(:unauthorized)
     login_with_totp(admin, secret)
-    travel 901.seconds
+    travel 1800.seconds
     get "#{path}/me"
     expect(response).to have_http_status(:unauthorized)
     allow(Administration::Configuration).to receive(:key).and_raise(Authentication::Configuration::Invalid)

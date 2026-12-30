@@ -21,6 +21,17 @@ def totp(secret):
     return f"{code % 1_000_000:06d}"
 
 
+def next_totp_step():
+    time.sleep(30 - time.time() % 30 + 0.6)
+
+
+def proof_payload(actor, purpose, capsule_uuid=None):
+    payload = {"purpose": purpose, "password": actor["password"], "totp": totp(actor["totp_secret"])}
+    if capsule_uuid is not None:
+        payload["capsule_uuid"] = capsule_uuid
+    return payload
+
+
 def client(base_url, origin, actor):
     cookies = CookieJar()
     opener = build_opener(HTTPCookieProcessor(cookies))
@@ -45,7 +56,16 @@ def main(base_url, origin, seed_path, output, second_base_url=None):
     seed = json.loads(Path(seed_path).read_bytes())
     first = client(base_url, origin, seed["actors"][0])
     second = client(second_base_url or base_url, origin, seed["actors"][1])
-    created, _ = first("/capsules", method="POST", payload={"name": "Cápsula sintética RF019"}, status=201)
+    def proof(request, actor, purpose, capsule_uuid=None):
+        raw, _ = request("/auth/proofs", method="POST", status=201,
+                         payload=proof_payload(actor, purpose, capsule_uuid))
+        return json.loads(raw)["authorization_token"]
+
+    next_totp_step()
+    created, _ = first("/capsules", method="POST", status=201, payload={
+        "name": "Cápsula sintética RF019",
+        "authorization_token": proof(first, seed["actors"][0], "capsule_create"),
+    })
     capsule = json.loads(created)["capsule"]
     assert capsule["commercially_available"] is False
     member = "/capsules/" + capsule["id"]
@@ -56,7 +76,11 @@ def main(base_url, origin, seed_path, output, second_base_url=None):
     assert headers.get_content_type() == "application/json"
     assert headers["Cache-Control"] == "no-store"
     assert headers["Content-Disposition"].startswith(f'attachment; filename="capsule-{capsule["id"]}-g1.json"')
-    updated, _ = first(member, method="PATCH", payload={"name": "RF019 nome alterado", "lock_version": capsule["lock_version"]})
+    next_totp_step()
+    updated, _ = first(member, method="PATCH", payload={
+        "name": "RF019 nome alterado", "lock_version": capsule["lock_version"],
+        "authorization_token": proof(first, seed["actors"][0], "capsule_update", capsule["id"]),
+    })
     assert json.loads(updated)["capsule"]["name"] == "RF019 nome alterado"
     repeated, _ = first(member + "/crypto/parameters/export")
     assert repeated == original
@@ -64,15 +88,20 @@ def main(base_url, origin, seed_path, output, second_base_url=None):
     legacy = "/capsules/" + seed["legacy_uuid"] + "/crypto/parameters"
     ready = Barrier(2, timeout=10)
 
-    def backfill(request):
+    def backfill(pair):
+        request, actor = pair
+        token = proof(request, actor, "capsule_params_backfill", seed["legacy_uuid"])
         ready.wait()
-        return request(legacy, method="POST", payload={})[0]
+        return request(legacy, method="POST", payload={"authorization_token": token})[0]
 
+    next_totp_step()
     with ThreadPoolExecutor(max_workers=2) as pool:
-        backfills = list(pool.map(backfill, (first, second)))
+        backfills = list(pool.map(backfill, zip((first, second), seed["actors"])))
     assert backfills[0] == backfills[1]
     assert json.loads(backfills[0])["capsule_uuid"] == seed["legacy_uuid"]
-    assert first(legacy, method="POST", payload={})[0] == backfills[0]
+    next_totp_step()
+    token = proof(first, seed["actors"][0], "capsule_params_backfill", seed["legacy_uuid"])
+    assert first(legacy, method="POST", payload={"authorization_token": token})[0] == backfills[0]
 
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)

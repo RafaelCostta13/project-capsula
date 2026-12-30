@@ -190,9 +190,11 @@ As tabelas de verificação e recuperação existentes reconhecem as finalidades
 
 `admin_users` ganha status, papel, digest e validade da autorização inicial e data de desabilitação. `admin_sessions` vincula credencial e revoga sessões legadas sem MFA operacional. `admin_mfa_credentials` mantém a credencial ativa por titular e o último intervalo aceito. `admin_mfa_codes` usa digest e FK composta para a credencial do mesmo titular. `admin_auth_contexts` usa UUID, tipo, finalidade, digests, expiração, tentativas e vínculo à credencial e sessão quando aplicável. `admin_rate_limits` guarda contadores HMAC independentes. `admin_audit_events` guarda UUID, ator, origem, ação, resultado, recurso, correlação e instante. [Matriz](POSTGRESQL_ACCESS.md)
 
+O RF026 reaproveita `admin_sessions.last_seen_at` para a inatividade e o índice único dos contadores em `admin_rate_limits`. Os escopos `session_query_identity` e `invalid_session_query_ip` usam a mesma tabela, com janelas e identificadores HMAC distintos. A constraint `admin_context_kind` exige UUID v4 nas provas de mutação vinculadas a cápsulas existentes. Provas anteriores de transição sem UUID e de alteração de termos são preservadas apenas como registros consumidos ou revogados. Nenhum grant adicional é necessário. [Rollout e reversão](../operations/ADMINISTRATION_DEV.md)
+
 ## Gestão de cápsulas RF011
 
-`admin_users.role` aceita `capsule_operator` com atribuição explícita pelo provisionamento. `admin_auth_contexts.purpose` aceita `capsule_terms_update` no contexto de prova. `admin_audit_events.field_changes` é `jsonb` opcional e guarda apenas campos autorizados, com pares de valor anterior e posterior nos eventos de cápsulas. O campo é privativo da auditoria, com a mesma política de acesso da tabela. [Matriz](POSTGRESQL_ACCESS.md)
+`admin_users.role` aceita `capsule_operator` com atribuição explícita pelo provisionamento. O RF011 introduziu `capsule_terms_update` em `admin_auth_contexts.purpose`. O RF026 substituiu essa finalidade por `capsule_update` e preservou os contextos antigos encerrados. `admin_audit_events.field_changes` é `jsonb` opcional e guarda apenas campos autorizados, com pares de valor anterior e posterior nos eventos de cápsulas. O campo é privativo da auditoria, com a mesma política de acesso da tabela. [Matriz](POSTGRESQL_ACCESS.md)
 
 ## Publicação e capas RF012
 

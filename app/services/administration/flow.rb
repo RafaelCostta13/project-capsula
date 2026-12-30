@@ -118,11 +118,17 @@ module Administration
       end
     end
 
-    def identity(session, ip:)
-      reserve!(:identity, ip:, identity: session.admin_user_id)
-      with_session(session, "identity") do |admin, _, _|
+    def identity(token, ip:)
+      session = resolve_session(token) || raise(Invalid)
+      with_session(session, "identity", touch: false) do |admin, _, now|
+        wait = rate_limiter.reserve_admin_identity(admin.id, limit: Configuration.session_query_limit, now:)
+        raise ContactVerification::Challenges::RateLimited, wait if wait
+
         { admin: { id: admin.id, name: admin.name, email: admin.email, role: admin.role } }
       end
+    rescue Invalid
+      reserve!(:invalid_session_query, ip:)
+      raise
     end
 
     def logout(session, ip:)
@@ -217,13 +223,15 @@ module Administration
       "unpublish" => [ %w[published suspended], "draft" ]
     }.freeze
 
-    def create_capsule(session, attributes)
+    def create_capsule(session, attributes, proof:)
       capsule_id = nil
-      with_session(session, "capsules.create") do |admin, _, _|
+      with_session(session, "capsules.create") do |admin, current, now|
+        authorization = authorization!(current, Policy::CAPSULE_CREATE, proof, now)
         capsule = Capsule.new(**attributes, created_by_admin: admin)
         raise InvalidCapsule unless capsule.save
         capsule_id = capsule.id
         store_capsule_parameters!(capsule, admin, "capsule_parameters_created")
+        consume_capsule_proof!(authorization)
         changes = capsule.saved_changes.slice(*Capsule::EDITABLE_FIELDS).merge("state" => [ nil, capsule.state ])
         @audit.record("capsule_created", admin:, resource: capsule, field_changes: changes)
         capsule
@@ -242,15 +250,18 @@ module Administration
       end
     end
 
-    def backfill_capsule_parameters(session, id)
-      with_session(session, "capsules.create") do |admin, _, _|
+    def backfill_capsule_parameters(session, id, proof:)
+      with_session(session, "capsules.create") do |admin, current, now|
         raise Denied unless Rails.env.local?
 
+        authorization = authorization!(current, Policy::PARAMETERS_BACKFILL, proof, now, capsule_uuid: id)
         capsule = Capsule.lock.find_by(id:) || raise(CapsuleNotFound)
         next capsule.key_parameters if capsule.key_parameters
         raise Conflict unless capsule.eligible_for_key_parameters_backfill?
 
-        store_capsule_parameters!(capsule, admin, "capsule_parameters_backfilled")
+        parameters = store_capsule_parameters!(capsule, admin, "capsule_parameters_backfilled")
+        consume_capsule_proof!(authorization)
+        parameters
       end
     rescue CapsuleKeyParameter::Unavailable
       record_capsule_parameters_failure(session.admin_user, id)
@@ -286,16 +297,14 @@ module Administration
       with_session(session, "capsules.update") do |admin, current, _|
         capsule = current_capsule!(id, version)
 
+        authorization = authorization!(current, Policy::CAPSULE_UPDATE, proof, Time.current, capsule_uuid: id)
         capsule.assign_attributes(attributes)
         changes = capsule.changes.slice(*Capsule::EDITABLE_FIELDS)
         next capsule if changes.empty?
 
-        if changes.keys.intersect?(Capsule::SENSITIVE_FIELDS)
-          now = Time.current
-          authorization!(current, Policy::CAPSULE_TERMS, proof, now).consume!(now)
-        end
-
         raise InvalidCapsule unless capsule.save
+
+        consume_capsule_proof!(authorization)
 
         record_capsule_change("capsule_updated", admin, capsule, changes)
         capsule
@@ -309,7 +318,7 @@ module Administration
         raise Conflict unless sources.include?(capsule.state)
         raise Conflict if action == "unpublish" && !capsule.editable_before_commitments?
 
-        authorization = authorization!(current, "capsule_#{action}", proof, Time.current)
+        authorization = authorization!(current, "capsule_#{action}", proof, Time.current, capsule_uuid: id)
         verify_publication!(capsule) if target == "published"
         consume_capsule_proof!(authorization)
         changes = { "state" => [ capsule.state, target ] }
@@ -330,24 +339,31 @@ module Administration
       end
     end
 
-    def replace_capsule_cover(session, id, version:, bytes:)
-      with_session(session, "capsules.cover.manage") { current_capsule!(id, version) }
+    def replace_capsule_cover(session, id, version:, bytes:, proof:)
+      with_session(session, "capsules.cover.manage", touch: false) do |_, current, _|
+        current_capsule!(id, version)
+        authorization!(current, Policy::COVER_REPLACE, proof, Time.current, capsule_uuid: id)
+      end
       image = CoverImage.new.normalize(bytes)
-      with_session(session, "capsules.cover.manage") do |admin, _, _|
+      with_session(session, "capsules.cover.manage") do |admin, current, _|
         capsule = current_capsule!(id, version)
+        authorization = authorization!(current, Policy::COVER_REPLACE, proof, Time.current, capsule_uuid: id)
         cover = CapsuleCover.create!(capsule:, width: image.width, height: image.height)
         thumbnail_files.write(cover.id, image.body)
         thumbnail_files.publish(cover.id) unless capsule.draft?
+        consume_capsule_proof!(authorization)
         associate_cover!(admin, capsule, cover)
       end
     end
 
-    def remove_capsule_cover(session, id, version:)
-      with_session(session, "capsules.cover.manage") do |admin, _, _|
+    def remove_capsule_cover(session, id, version:, proof:)
+      with_session(session, "capsules.cover.manage") do |admin, current, _|
         capsule = current_capsule!(id, version)
+        authorization = authorization!(current, Policy::COVER_REMOVE, proof, Time.current, capsule_uuid: id)
         raise Conflict unless capsule.draft?
         raise CapsuleNotFound unless capsule.cover
 
+        consume_capsule_proof!(authorization)
         associate_cover!(admin, capsule, nil)
       end
     end
@@ -401,8 +417,12 @@ module Administration
     end
 
     def reserve!(operation, **subjects)
-      wait = Authentication::RateLimiter.new(@configuration, bucket_model: AdminRateLimit).reserve_admin(operation, **subjects)
+      wait = rate_limiter.reserve_admin(operation, **subjects)
       raise ContactVerification::Challenges::RateLimited, wait if wait
+    end
+
+    def rate_limiter
+      @rate_limiter ||= Authentication::RateLimiter.new(@configuration, bucket_model: AdminRateLimit)
     end
 
     def primary_digest(admin)
@@ -456,7 +476,7 @@ module Administration
       end
     end
 
-    def with_session(session, action)
+    def with_session(session, action, touch: true)
       admin = session.admin_user
       admin.with_lock(requires_new: true) do
         now = Time.current
@@ -467,7 +487,7 @@ module Administration
         credential = current_credential!(admin)
         raise Invalid unless credential.id == current.credential_id
 
-        current.update!(last_seen_at: now) if current.last_seen_at <= now - @configuration.touch_interval
+        current.update!(last_seen_at: now) if touch && current.last_seen_at < now
         yield admin, current, now
       end
     end

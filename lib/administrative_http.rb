@@ -71,6 +71,7 @@ class AdministrativeHttp < AuthenticationHttp
     env["CONTENT_LENGTH"] = "0"
     env["action_dispatch.request.request_parameters"] = {}
     status, headers, body = @app.call(env)
+    cors["access-control-expose-headers"] = "Retry-After" if cors.present? && status == 429 && headers["retry-after"]
     [ status, no_store(headers, cors).merge("x-admin-correlation-id" => env["capsule.admin.correlation"]), body ]
   rescue Authentication::Configuration::Invalid, Administration::CoverImage::Unavailable
     administrative_rejection(503, env, cors || {})
@@ -99,7 +100,7 @@ class AdministrativeHttp < AuthenticationHttp
       [ "GET", [] ]
     elsif CAPSULE_COVER.match?(path)
       return [ "GET", [] ] if method == "GET"
-      return [ "PUT", [ *CAPSULE_WRITE_HEADERS, "x-capsule-version" ] ] if method == "PUT"
+      return [ "PUT", [ *CAPSULE_WRITE_HEADERS, "x-capsule-version", "x-admin-authorization" ] ] if method == "PUT"
       [ "DELETE", CAPSULE_WRITE_HEADERS ] if method == "DELETE"
     elsif CAPSULE_TRANSITION.match?(path)
       [ "POST", CAPSULE_WRITE_HEADERS ] if method == "POST"

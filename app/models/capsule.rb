@@ -1,10 +1,9 @@
 class Capsule < ApplicationRecord
   NONCOMMERCIAL_SCHEMA_VERSIONS = [ 20261212080000, 20261212090000, 20261212100000, 20261213090000, 20261213100000,
-    20261214090000, 20261214100000, 20261214120000, 20261214130000 ].freeze
+    20261214090000, 20261214100000, 20261214120000, 20261214130000, 20261229000000 ].freeze
   STATES = %w[draft published suspended].freeze
   MAX_INTEGER = (2**63) - 1
   EDITABLE_FIELDS = %w[name description opening_date price_cents currency].freeze
-  SENSITIVE_FIELDS = %w[opening_date price_cents currency].freeze
   DATE_FORMAT = /\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z/
   UUID_FORMAT = /\A[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i
 

@@ -38,17 +38,52 @@ RSpec.describe "Cápsulas administrativas", type: :request do
   end
 
   def create_capsule(**fields)
-    send_json(:post, path, { name: "Projeto sintético" }.merge(fields))
+    send_json(:post, path, { name: "Projeto sintético", authorization_token: authorize("capsule_create") }.merge(fields))
     expect(response).to have_http_status(:created)
     response.parsed_body.fetch("capsule")
   end
 
-  def authorize_terms
+  def authorize(purpose, uuid = nil)
     travel 30.seconds
     send_json(:post, "#{auth}/proofs", { password: AdministrationData::NEW_PASSWORD,
-      purpose: "capsule_terms_update", totp: totp_for(actor.last) })
+      purpose:, totp: totp_for(actor.last) }.merge(uuid ? { capsule_uuid: uuid } : {}))
     expect(response).to have_http_status(:created)
     response.parsed_body.fetch("authorization_token")
+  end
+
+  it "rejeita criação sem prova, com finalidade errada e com prova já consumida" do
+    sign_in(*actor)
+    body = { name: "Rascunho com prova" }
+    send_json(:post, path, body)
+    expect(response).to have_http_status(:forbidden)
+    wrong = authorize("capsule_update", SecureRandom.uuid)
+    send_json(:post, path, body.merge(authorization_token: wrong))
+    expect(response).to have_http_status(:forbidden)
+    proof = authorize("capsule_create")
+    send_json(:post, path, body.merge(authorization_token: proof))
+    expect(response).to have_http_status(:created)
+    id = response.parsed_body.dig("capsule", "id")
+    send_json(:post, path, body.merge(authorization_token: proof))
+    expect(response).to have_http_status(:forbidden)
+
+    send_json(:patch, "#{path}/#{id}", { name: "Outra cápsula", lock_version: 0, authorization_token: wrong })
+    expect(response).to have_http_status(:forbidden)
+    expect(Capsule.sole.name).to eq("Rascunho com prova")
+  end
+
+  it "recusa senha incorreta, TOTP repetido e prova vencida de criação" do
+    sign_in(*actor)
+    credentials = { purpose: "capsule_create", password: AdministrationData::NEW_PASSWORD, totp: totp_for(actor.last) }
+    send_json(:post, "#{auth}/proofs", credentials)
+    expect(response).to have_http_status(:unauthorized)
+    travel 30.seconds
+    send_json(:post, "#{auth}/proofs", credentials.merge(password: "Senha incorreta sintética", totp: totp_for(actor.last)))
+    expect(response).to have_http_status(:unauthorized)
+    proof = authorize("capsule_create")
+    travel 300.seconds
+    send_json(:post, path, { name: "Prova expirada", authorization_token: proof })
+    expect(response).to have_http_status(:forbidden)
+    expect(Capsule.count).to be_zero
   end
 
   it "cria rascunhos incompletos ou com preço exato, autoria da sessão e auditoria correlacionada" do
@@ -72,8 +107,9 @@ RSpec.describe "Cápsulas administrativas", type: :request do
       { price_cents: 1.0, currency: "BRL" }, { price_cents: "100", currency: "BRL" }, { price_cents: -1 },
       { price_cents: 0 }, { price_cents: 2**63, currency: "BRL" }, { price_cents: 1 }, { currency: "USD" },
       { created_by_admin_id: actor.first.id }, { state: "draft" }, { lock_version: 0 } ]
+    proof = authorize("capsule_create")
     values.each do |fields|
-      send_json(:post, path, { name: "Rascunho sintético" }.merge(fields))
+      send_json(:post, path, { name: "Rascunho sintético", authorization_token: proof }.merge(fields))
       expect(response.status).to eq(422), fields.inspect
     end
     expect(Capsule.count).to eq(0)
@@ -107,7 +143,7 @@ RSpec.describe "Cápsulas administrativas", type: :request do
   end
 
   it "exige versão atual, impede edição de campos imutáveis e preserva abertura vencida em edição cadastral" do
-    travel_to(Time.utc(2026, 12, 12, 2, 59, 50))
+    travel_to(Time.utc(2026, 12, 12, 2, 59, 20))
     sign_in(*actor)
     capsule = create_capsule(opening_date: future_date, price_cents: 100, currency: "BRL")
     url = "#{path}/#{capsule.fetch('id')}"
@@ -122,6 +158,9 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     send_json(:patch, url, { lock_version: 0, name: "Outro nome" }, csrf: "ausente")
     expect(response).to have_http_status(:forbidden)
     send_json(:patch, url, { lock_version: 0, name: "Outro nome" })
+    expect(response).to have_http_status(:forbidden)
+    proof = authorize("capsule_update", capsule.fetch("id"))
+    send_json(:patch, url, { lock_version: 0, name: "Outro nome", authorization_token: proof })
     expect(response.parsed_body.fetch("capsule")).to include("name" => "Outro nome", "lock_version" => 1, "opening_date" => future_date)
     send_json(:patch, url, { lock_version: 0, name: "Perdida" })
     expect(response).to have_http_status(:conflict)
@@ -135,7 +174,7 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     url = "#{path}/#{capsule.fetch('id')}"
     send_json(:patch, url, { lock_version: 0, opening_date: nil })
     expect(response).to have_http_status(:forbidden)
-    proof = authorize_terms
+    proof = authorize("capsule_update", capsule.fetch("id"))
     first_session = %w[capsule_admin_session_dev capsule_admin_csrf_dev].to_h { |key| [ key, cookies[key] ] }
     travel 30.seconds
     sign_in(*actor)
@@ -155,23 +194,29 @@ RSpec.describe "Cápsulas administrativas", type: :request do
   it "reverte mutações e consumo da prova quando a auditoria obrigatória falha" do
     sign_in(*actor)
     capsule = create_capsule
-    proof = authorize_terms
+    proof = authorize("capsule_update", capsule.fetch("id"))
+    create_proof = authorize("capsule_create")
     allow(AdminAuditEvent).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
 
-    send_json(:post, path, { name: "Criação revertida" })
+    send_json(:post, path, { name: "Criação revertida", authorization_token: create_proof })
     expect(response).to have_http_status(:service_unavailable)
     send_json(:patch, "#{path}/#{capsule.fetch('id')}", { lock_version: 0, opening_date: future_date, authorization_token: proof })
     expect(response).to have_http_status(:service_unavailable)
     expect(Capsule.sole).to have_attributes(opening_date: nil, lock_version: 0)
-    expect(AdminAuthContext.find_by!(purpose: "capsule_terms_update").consumed_at).to be_nil
+    expect(AdminAuthContext.find_by!(purpose: "capsule_update").consumed_at).to be_nil
+    expect(AdminAuthContext.find_by!(token_digest: Authentication::SessionToken.digest(create_proof)).consumed_at).to be_nil
   end
 
   it "consulta e exporta o JSON RF008 histórico mesmo após edição e remoção da configuração" do
     sign_in(*actor)
+    create_proof = authorize("capsule_create")
     salt = "\x00".b + "\xff".b * 31
     allow(SecureRandom).to receive(:random_bytes).and_call_original
     allow(SecureRandom).to receive(:random_bytes).with(32).and_return(salt)
-    capsule = create_capsule
+    send_json(:post, path, { name: "Projeto sintético", authorization_token: create_proof })
+    expect(response).to have_http_status(:created)
+    capsule = response.parsed_body.fetch("capsule")
+    allow(SecureRandom).to receive(:random_bytes).with(32).and_call_original
     expect(capsule.fetch("commercially_available")).to be false
     url = "#{path}/#{capsule.fetch('id')}"
     expected = { "format_version" => 1, "environment" => "DEV", "master_id" => "cápsula-test-sintética",
@@ -183,7 +228,7 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     expect(response.parsed_body).to eq(expected)
 
     stub_capsule_crypto(master_id: nil)
-    send_json(:patch, url, { name: "Nome atualizado", lock_version: 0 })
+    send_json(:patch, url, { name: "Nome atualizado", lock_version: 0, authorization_token: authorize("capsule_update", capsule.fetch("id")) })
     expect(response).to have_http_status(:ok)
     get "#{url}/crypto/parameters/export"
     expect(response).to have_http_status(:ok)
@@ -203,13 +248,15 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     first = create_capsule
     original = CapsuleKeyParameter.sole
     stub_capsule_crypto(master_id: nil)
-    send_json(:post, path, { name: "Falha de configuração" })
+    send_json(:post, path, { name: "Falha de configuração", authorization_token: authorize("capsule_create") })
     expect(response).to have_http_status(:service_unavailable)
 
     stub_capsule_crypto(master_id: "outro-rótulo-test")
     allow(SecureRandom).to receive(:random_bytes).and_call_original
     allow(SecureRandom).to receive(:random_bytes).with(32).and_return(original.salt)
-    send_json(:post, path, { name: "Colisão sintética" })
+    proof = authorize("capsule_create")
+    send_json(:post, path, { name: "Colisão sintética", authorization_token: proof })
+    expect(AdminAuthContext.find_by!(token_digest: Authentication::SessionToken.digest(proof)).consumed_at).to be_nil
     expect(response).to have_http_status(:service_unavailable)
     expect(response.parsed_body.dig("error", "code")).to eq("capsule_parameters_unavailable")
     expect(Capsule.sole.id).to eq(first.fetch("id"))
@@ -234,10 +281,12 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     send_json(:post, url, {}, csrf: "ausente")
     expect(response).to have_http_status(:forbidden)
     send_json(:post, url, {})
+    expect(response).to have_http_status(:forbidden)
+    send_json(:post, url, { authorization_token: authorize("capsule_params_backfill", legacy.id) })
     expect(response).to have_http_status(:ok)
     inserted = response.parsed_body
     stub_capsule_crypto(master_id: "mudança-test")
-    send_json(:post, url, {})
+    send_json(:post, url, { authorization_token: authorize("capsule_params_backfill", legacy.id) })
     expect(response.parsed_body).to eq(inserted)
     expect(legacy.reload.attributes).to eq(original)
     expect(AdminAuditEvent.where(action: "capsule_parameters_backfilled").sole).to have_attributes(resource_id: legacy.id)
@@ -249,7 +298,7 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     sign_in(*actor)
     legacy = Capsule.create!(created_by_admin: actor.first, name: "Legada")
     Administration::Audit.new.record("capsule_parameters_exported", admin: actor.first, resource: legacy)
-    send_json(:post, "#{path}/#{legacy.id}/crypto/parameters", {})
+    send_json(:post, "#{path}/#{legacy.id}/crypto/parameters", { authorization_token: authorize("capsule_params_backfill", legacy.id) })
     expect(response).to have_http_status(:conflict)
     expect(legacy.key_parameters).to be_nil
   end
@@ -262,7 +311,7 @@ RSpec.describe "Cápsulas administrativas", type: :request do
     Deposit.with_connection { |db| db.execute("ALTER TABLE public.deposits DROP CONSTRAINT deposit_draft_status") }
     Deposit.insert_all!([ { user_id: user.id, capsule_id: legacy.id, status: "paid" } ])
 
-    send_json(:post, "#{path}/#{legacy.id}/crypto/parameters", {})
+    send_json(:post, "#{path}/#{legacy.id}/crypto/parameters", { authorization_token: authorize("capsule_params_backfill", legacy.id) })
     expect(response).to have_http_status(:conflict)
     expect(legacy.key_parameters).to be_nil
   end

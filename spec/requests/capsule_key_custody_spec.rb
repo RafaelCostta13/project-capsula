@@ -73,7 +73,7 @@ RSpec.describe "Custódia de Capsule Keys", type: :request do
     profile("admin")
     travel 30.seconds
     body = { purpose:, password: AdministrationData::NEW_PASSWORD, totp: totp_for(actor.last) }
-    body[:capsule_uuid] = uuid if purpose == "capsule_key_provision"
+    body[:capsule_uuid] = uuid
     send_json("#{auth}/proofs", body)
     expect(response).to have_http_status(:created)
     response.parsed_body.fetch("authorization_token")
@@ -182,7 +182,7 @@ RSpec.describe "Custódia de Capsule Keys", type: :request do
     expect(response).to have_http_status(:ok)
     submit(nil)
     expect(response).to have_http_status(:forbidden)
-    submit(issue_proof(purpose: "capsule_terms_update"))
+    submit(issue_proof(purpose: "capsule_update"))
     expect(response).to have_http_status(:forbidden)
     submit(issue_proof(SecureRandom.uuid))
     expect(response).to have_http_status(:forbidden)

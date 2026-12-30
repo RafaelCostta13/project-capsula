@@ -100,7 +100,7 @@ O MFA de clientes vem desabilitado por padrão. A habilitação exige chave dedi
 
 A API administrativa usa o processo privado `api-internal`. O Compose base mantém suas portas internas. [Operação administrativa DEV](docs/operations/ADMINISTRATION_DEV.md) · [Relatório RF010](docs/rf/RF010.md)
 
-O provisionamento atribui `capsule_operator` para cadastro e `capsule_publisher` para publicar, suspender, retomar, voltar a rascunho e gerenciar capas. Alterações de data, preço e moeda exigem prova recente de senha e TOTP. A edição exige `lock_version` e retorna HTTP 409 em caso de conflito. [Contrato administrativo](docs/api/admin.openapi.yaml) · [Relatório RF011](docs/rf/RF011.md)
+O provisionamento atribui `capsule_operator` para cadastro e `capsule_publisher` para publicar, suspender, retomar, voltar a rascunho e gerenciar capas. Cada criação, edição, transição e gestão de capa exige prova recente de senha e TOTP. As provas para cápsulas existentes são vinculadas ao UUID. A edição exige `lock_version` e retorna HTTP 409 em caso de conflito. [Contrato administrativo](docs/api/admin.openapi.yaml) · [Relatório RF011](docs/rf/RF011.md)
 
 Os perfis de capas e catálogo DEV usam volumes dedicados e Nginx para entregar thumbnails públicas. Ambientes existentes devem copiar as capas legadas antes de migrar o banco. [Catálogo DEV](docs/operations/CATALOG_DEV.md) Publicação em DEV/test mantém a disponibilidade comercial desabilitada. [Operação administrativa](docs/operations/ADMINISTRATION_DEV.md) · [RF012](docs/rf/RF012.md) · [Plano de homologação](docs/project/HOMOLOGATION_PLAN.md)
 

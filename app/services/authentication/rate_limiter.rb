@@ -89,6 +89,12 @@ module Authentication
       end
     end
 
+    def reserve_admin_identity(identity, limit:, now: Time.current)
+      @bucket_model.transaction do
+        reserve_bucket("session_query_identity", identity, @configuration.hmac_key, limit, 60, now)
+      end
+    end
+
     private
 
     def reserve_bucket(scope, subject, key, max_attempts, window, now)

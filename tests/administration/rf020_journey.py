@@ -3,7 +3,6 @@
 import hashlib
 import json
 import sys
-import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from http.cookiejar import CookieJar
@@ -15,7 +14,7 @@ from urllib.request import HTTPCookieProcessor, Request, build_opener
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from rf019_journey import totp
+from rf019_journey import next_totp_step, proof_payload, totp
 
 
 class Admin:
@@ -49,15 +48,9 @@ class Admin:
             assert response.headers["Cache-Control"] == "no-store"
             return response.status, json.load(response)
 
-    def proof(self, params):
-        return self.request("/auth/proofs", {
-            "capsule_uuid": params["capsule_uuid"], "purpose": "capsule_key_provision",
-            "password": self.actor["password"], "totp": totp(self.actor["totp_secret"]),
-        }, expected=201)[1]["authorization_token"]
-
-
-def next_totp_step():
-    time.sleep(30 - time.time() % 30 + 0.6)
+    def proof(self, purpose, capsule_uuid=None):
+        payload = proof_payload(self.actor, purpose, capsule_uuid)
+        return self.request("/auth/proofs", payload, expected=201)[1]["authorization_token"]
 
 
 def key_path(params):
@@ -65,7 +58,7 @@ def key_path(params):
 
 
 def create_parameters(admin):
-    capsule = admin.request("/capsules", {"name": "Cápsula sintética RF020"}, expected=201)[1]["capsule"]
+    capsule = admin.request("/capsules", {"name": "Cápsula sintética RF020", "authorization_token": admin.proof("capsule_create")}, expected=201)[1]["capsule"]
     assert capsule["commercially_available"] is False
     return admin.request(f"/capsules/{capsule['id']}/crypto/parameters/export")[1]
 
@@ -89,13 +82,16 @@ def simultaneous(calls):
 def main(address, first_custody, second_custody, origin, seed_path, verification_path):
     actors = json.loads(Path(seed_path).read_bytes())["actors"]
     first, second = [Admin(address, origin, actor) for actor in actors]
-    original, another, third = [create_parameters(first) for _ in range(3)]
+    next_totp_step()
+    original, another = create_parameters(first), create_parameters(second)
+    next_totp_step()
+    third = create_parameters(first)
     key = synthetic_key(original)
     addresses = (first_custody, second_custody)
 
     assert first.request(key_path(original) + "/status")[1]["status"] == "not_provisioned"
     next_totp_step()
-    proofs = (first.proof(original), second.proof(original))
+    proofs = (first.proof("capsule_key_provision", original["capsule_uuid"]), second.proof("capsule_key_provision", original["capsule_uuid"]))
     provisions = simultaneous([
         lambda: first.request(key_path(original), dict(original, capsule_key=key.hex()), address=addresses[0],
                               proof=proofs[0], expected=(200, 201)),
@@ -113,15 +109,15 @@ def main(address, first_custody, second_custody, origin, seed_path, verification
 
     next_totp_step()
     first.request(key_path(original), dict(original, capsule_key=key.hex()), address=first_custody,
-                  proof=first.proof(original))
+                  proof=first.proof("capsule_key_provision", original["capsule_uuid"]))
     _, duplicate = second.request(key_path(another), dict(another, capsule_key=key.hex()), address=second_custody,
-                                  proof=second.proof(another), expected=409)
+                                  proof=second.proof("capsule_key_provision", another["capsule_uuid"]), expected=409)
     assert duplicate["error"]["code"] == "capsule_key_conflict"
     assert original["capsule_uuid"] not in json.dumps(duplicate)
 
     next_totp_step()
     candidate = synthetic_key(another)
-    proofs = (first.proof(another), second.proof(third))
+    proofs = (first.proof("capsule_key_provision", another["capsule_uuid"]), second.proof("capsule_key_provision", third["capsule_uuid"]))
     competing = simultaneous([
         lambda: first.request(key_path(another), dict(another, capsule_key=candidate.hex()), address=addresses[0],
                               proof=proofs[0], expected=(201, 409)),

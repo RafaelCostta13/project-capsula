@@ -23,7 +23,7 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
     stub_administration
     stub_capsule_crypto
     Rails.application.reload_routes!
-    travel_to(Time.utc(2026, 12, 11, 10))
+    travel_to(Time.utc(2026, 12, 11, 10, 12, 30))
     allow(Administration::ThumbnailFiles).to receive(:new).and_return(@files)
     sign_in
   end
@@ -48,26 +48,28 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
   end
 
   def draft(body = fields)
-    write(:post, path, body)
+    write(:post, path, body.merge(authorization_token: proof("capsule_create")))
     expect(response).to have_http_status(:created)
     "#{path}/#{response.parsed_body.dig("capsule", "id")}"
   end
 
-  def proof(purpose)
+  def proof(purpose, member = nil)
     travel 30.seconds
-    write(:post, "#{auth}/proofs", { purpose:, password: AdministrationData::NEW_PASSWORD, totp: totp_for(actor.last) })
+    body = { purpose:, password: AdministrationData::NEW_PASSWORD, totp: totp_for(actor.last) }
+    body[:capsule_uuid] = member.split("/").last if member
+    write(:post, "#{auth}/proofs", body)
     expect(response).to have_http_status(:created)
     response.parsed_body.fetch("authorization_token")
   end
 
-  def transition(member, action, version, authorization_token: proof("capsule_#{action}"), **extra)
+  def transition(member, action, version, authorization_token: proof("capsule_#{action}", member), **extra)
     write(:post, "#{member}/#{action}", { lock_version: version, authorization_token:, **extra })
   end
 
-  def upload(member, version, bytes: "synthetic-image")
+  def upload(member, version, bytes: "synthetic-image", authorization: proof("capsule_cover_replace", member))
     put "#{member}/cover", params: bytes, headers: {
       "Content-Type" => "application/octet-stream", "Origin" => AdministrationData::ORIGIN,
-      "X-CSRF-Token" => cookies["capsule_admin_csrf_dev"], "X-Capsule-Version" => version.to_s
+      "X-CSRF-Token" => cookies["capsule_admin_csrf_dev"], "X-Capsule-Version" => version.to_s, "X-Admin-Authorization" => authorization
     }
   end
 
@@ -80,7 +82,7 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
   it "controla checklist, data civil, primeira publicação e moeda ao suspender, retomar e voltar a rascunho" do
     stub_image
     member = draft
-    publish = proof("capsule_publish")
+    publish = proof("capsule_publish", member)
     transition(member, "publish", 0, authorization_token: publish)
     expect(response.parsed_body.dig("error", "fields")).to include("cover" => "missing")
     upload(member, 0)
@@ -97,7 +99,7 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
     expect(response.parsed_body.dig("capsule", "state")).to eq("suspended")
     transition(member, "resume", 3)
     expect(response.parsed_body.dig("capsule", "state")).to eq("published")
-    write(:delete, "#{member}/cover", { lock_version: 4 })
+    write(:delete, "#{member}/cover", { lock_version: 4, authorization_token: proof("capsule_cover_remove", member) })
     expect(response).to have_http_status(:conflict)
     transition(member, "unpublish", 4, reason: "Revisão sintética")
     expect(response.parsed_body.fetch("capsule")).to include("state" => "draft", "first_published_at" => published["first_published_at"])
@@ -116,15 +118,15 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
     upload(member, 0)
     transition(member, "publish", 1)
     expect(response.parsed_body.dig("error", "fields", "opening_date")).to eq("participation_closed")
-    write(:patch, member, { lock_version: 1, opening_date: "2026-12-15", authorization_token: proof("capsule_terms_update") })
+    write(:patch, member, { lock_version: 1, opening_date: "2026-12-15", authorization_token: proof("capsule_update", member) })
     expect(response).to have_http_status(:ok)
     transition(member, "publish", 2)
     expect(response).to have_http_status(:ok)
-    write(:patch, member, { lock_version: 3, opening_date: "2026-12-12", authorization_token: proof("capsule_terms_update") })
+    write(:patch, member, { lock_version: 3, opening_date: "2026-12-12", authorization_token: proof("capsule_update", member) })
     expect(response).to have_http_status(:unprocessable_content)
     write(:patch, member, { lock_version: 3, opening_date: "2026-12-16" })
     expect(response).to have_http_status(:forbidden)
-    write(:patch, member, { lock_version: 3, opening_date: "2026-12-16", authorization_token: proof("capsule_terms_update") })
+    write(:patch, member, { lock_version: 3, opening_date: "2026-12-16", authorization_token: proof("capsule_update", member) })
     expect(response).to have_http_status(:ok)
   end
 
@@ -150,7 +152,8 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
     original = Capsule.sole.cover_id
     expect(@files).not_to be_present(original, public: true)
     allow(@files).to receive(:write).and_raise(Administration::ThumbnailFiles::Unavailable)
-    upload(member, 1, bytes: "falha")
+    authorization = proof("capsule_cover_replace", member)
+    upload(member, 1, bytes: "falha", authorization:)
     expect(response).to have_http_status(:service_unavailable)
     expect(Capsule.sole.cover_id).to eq(original)
     expect(CapsuleCover.count).to eq(1)
@@ -158,7 +161,7 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
     expect(response.body).to eq("original")
 
     allow(@files).to receive(:write).and_call_original
-    upload(member, 1, bytes: "nova")
+    upload(member, 1, bytes: "nova", authorization:)
     expect(response).to have_http_status(:ok)
     replacement = Capsule.sole.cover_id
     expect(replacement).not_to eq(original)
@@ -168,6 +171,26 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
     upload(member, 1, bytes: "obsoleta")
     expect(response).to have_http_status(:conflict)
     expect(Capsule.sole.cover_id).to eq(replacement)
+  end
+
+  it "exige provas distintas para alterar e remover capa e para publicar outra cápsula" do
+    stub_image
+    member = draft
+    other = draft
+    upload(member, 0, authorization: nil)
+    expect(response).to have_http_status(:forbidden)
+    replace = proof("capsule_cover_replace", member)
+    upload(member, 0, authorization: replace)
+    expect(response).to have_http_status(:ok)
+    write(:delete, "#{member}/cover", { lock_version: 1, authorization_token: replace })
+    expect(response).to have_http_status(:forbidden)
+    publish = proof("capsule_publish", other)
+    transition(member, "publish", 1, authorization_token: publish)
+    expect(response).to have_http_status(:forbidden)
+    remove = proof("capsule_cover_remove", member)
+    write(:delete, "#{member}/cover", { lock_version: 1, authorization_token: remove })
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body.dig("capsule", "cover")).to be_nil
   end
 
   it "normaliza um upload administrativo real e mantém a prévia WebP privada" do
@@ -190,7 +213,7 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
     stub_image
     member = draft
     upload(member, 0)
-    authorization = proof("capsule_publish")
+    authorization = proof("capsule_publish", member)
     allow(AdminAuditEvent).to receive(:create!).and_raise(ActiveRecord::RecordInvalid)
     transition(member, "publish", 1, authorization_token: authorization)
     expect(response).to have_http_status(:service_unavailable)
@@ -205,7 +228,7 @@ RSpec.describe "Publicação e capa de cápsulas", type: :request do
 
     it "nega novas permissões e mantém a superfície pública fechada" do
       member = draft
-      upload(member, 0)
+      upload(member, 0, authorization: nil)
       expect(response).to have_http_status(:forbidden)
       transition(member, "publish", 0, authorization_token: Authentication::SessionToken.generate)
       expect(response).to have_http_status(:forbidden)

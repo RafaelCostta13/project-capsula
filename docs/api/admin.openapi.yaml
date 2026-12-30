@@ -1,8 +1,8 @@
 openapi: 3.0.3
 info:
   title: Capsule API administrativa
-  version: 1.15.0
-  description: Contrato privado DEV/TEST dos processos api-internal e api-custody. A API pública possui contrato separado.
+  version: 1.16.0
+  description: Contrato privado DEV/TEST dos processos api-internal e api-custody. A API pública possui contrato separado. Sessões administrativas completas expiram após 30 minutos de inatividade por padrão e têm validade absoluta máxima de 8 horas.
 servers:
   - url: http://127.0.0.1:3001
     description: Loopback DEV com o override administrativo.
@@ -271,7 +271,7 @@ paths:
     get:
       operationId: getAdminIdentity
       summary: Consulta identidade própria
-      description: Requer identidade habilitada e sessão completa com permissão identity.
+      description: Requer identidade habilitada e sessão completa com permissão identity. A consulta não renova a atividade. Cota compartilhada de 60 consultas por minuto por identidade autenticada, configurável com ADMIN_SESSION_QUERY_LIMIT. Sessões inválidas usam uma cota separada por IP. Login, MFA e provas têm cotas próprias.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -318,7 +318,7 @@ paths:
     post:
       operationId: issueAdminProof
       summary: Reautentica para uma finalidade sensível
-      description: Exige sessão completa, permissão explícita, senha atual e TOTP. A prova é vinculada à sessão e de uso único. A finalidade capsule_terms_update é acessível aos operadores de cápsulas. As finalidades de transição e capsule_key_provision exigem capsule_publisher. Para capsule_key_provision informe capsule_uuid. Nas demais finalidades esse campo deve ser omitido.
+      description: Exige sessão completa, permissão para a operação, senha atual e TOTP sem replay. A prova de uso único é vinculada ao titular, à sessão, à credencial e à finalidade. Informe capsule_uuid para operações sobre cápsulas existentes. O prazo padrão é de 5 minutos e respeita a validade absoluta da sessão. Cadastro legado de parâmetros e provisionamento de chaves são restritos a DEV/TEST.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -336,15 +336,15 @@ paths:
               required: [password, purpose, totp]
               properties:
                 password: { type: string, format: password, writeOnly: true, minLength: 1, maxLength: 72 }
-                purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_terms_update, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish, capsule_key_provision] }
+                purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_create, capsule_update, capsule_cover_replace, capsule_cover_remove, capsule_params_backfill, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish, capsule_key_provision] }
                 capsule_uuid: { type: string, format: uuid }
                 totp: { type: string, writeOnly: true, pattern: '^[0-9]{6}$' }
               oneOf:
                 - properties:
-                    purpose: { type: string, enum: [capsule_key_provision] }
+                    purpose: { type: string, enum: [capsule_update, capsule_cover_replace, capsule_cover_remove, capsule_params_backfill, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish, capsule_key_provision] }
                   required: [capsule_uuid]
                 - properties:
-                    purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_terms_update, capsule_publish, capsule_suspend, capsule_resume, capsule_unpublish] }
+                    purpose: { type: string, enum: [password_change, authenticator, renew_codes, capsule_create] }
                   not:
                     required: [capsule_uuid]
       responses:
@@ -581,7 +581,7 @@ paths:
     post:
       operationId: createAdminCapsule
       summary: Cria um rascunho
-      description: Exige capsules.create. A autoria vem da sessão. A data informada deve ser futura no calendário de America/Sao_Paulo. Persiste os parâmetros criptográficos DEV na mesma transação do rascunho. Indisponibilidade da configuração ou falha de provisionamento retorna 503 e reverte a criação.
+      description: Exige capsules.create e prova capsule_create. A autoria vem da sessão. A data informada deve ser futura no calendário de America/Sao_Paulo. Persiste os parâmetros criptográficos DEV na mesma transação do rascunho. Indisponibilidade da configuração ou falha de provisionamento retorna 503 e reverte a criação.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -640,7 +640,7 @@ paths:
     patch:
       operationId: updateAdminCapsule
       summary: Edita um rascunho
-      description: Exige capsules.update. Envie a versão atual e ao menos um campo cadastral. Alterações de data, preço e moeda exigem prova capsule_terms_update. A moeda fica fixa após a primeira publicação. Cápsulas published e suspended devem manter os campos obrigatórios. A data alterada deve manter o prazo civil disponível nesses estados. Uma edição sem mudanças mantém a versão.
+      description: Exige capsules.update. Envie a versão atual e ao menos um campo cadastral. A prova capsule_update vinculada à cápsula é obrigatória para qualquer campo cadastral. A moeda fica fixa após a primeira publicação. Cápsulas published e suspended devem manter os campos obrigatórios. A data alterada deve manter o prazo civil disponível nesses estados. Uma edição sem mudanças exige prova válida e mantém a versão e a prova disponíveis.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -681,7 +681,7 @@ paths:
     post:
       operationId: publishAdminCapsule
       summary: Publica um rascunho
-      description: Exige capsules.publish, versão atual e prova capsule_publish de senha e TOTP. Exige completude, capa íntegra no storage e prazo civil disponível. Registra a primeira publicação.
+      description: Exige capsules.publish, versão atual e prova capsule_publish de senha e TOTP vinculada à cápsula. Exige completude, capa íntegra no storage e prazo civil disponível. Registra a primeira publicação.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -720,7 +720,7 @@ paths:
     post:
       operationId: suspendAdminCapsule
       summary: Suspende uma cápsula publicada
-      description: Exige capsules.suspend, versão atual e prova capsule_suspend de senha e TOTP. Exige motivo. Preserva os dados cadastrais e a primeira publicação.
+      description: Exige capsules.suspend, versão atual e prova capsule_suspend de senha e TOTP vinculada à cápsula. Exige motivo. Preserva os dados cadastrais e a primeira publicação.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -759,7 +759,7 @@ paths:
     post:
       operationId: resumeAdminCapsule
       summary: Retoma uma cápsula suspensa
-      description: Exige capsules.resume, versão atual e prova capsule_resume de senha e TOTP. Revalida completude, capa íntegra no storage e prazo civil.
+      description: Exige capsules.resume, versão atual e prova capsule_resume de senha e TOTP vinculada à cápsula. Revalida completude, capa íntegra no storage e prazo civil.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -798,7 +798,7 @@ paths:
     post:
       operationId: unpublishAdminCapsule
       summary: Volta para rascunho
-      description: Exige capsules.unpublish, versão atual e prova capsule_unpublish de senha e TOTP. Exige motivo e o perfil DEV/test sem dependências comerciais. Preserva a primeira publicação e a moeda.
+      description: Exige capsules.unpublish, versão atual e prova capsule_unpublish de senha e TOTP vinculada à cápsula. Exige motivo e o perfil DEV/test sem dependências comerciais. Preserva a primeira publicação e a moeda.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -858,13 +858,17 @@ paths:
     put:
       operationId: putAdminCapsuleCover
       summary: Envia ou substitui a capa
-      description: Exige capsules.cover.manage. JPEG, PNG e WebP estático até 5 MiB, 4096 x 4096 e 16.777.216 pixels. O perfil DEV pode reduzir limites. O servidor valida os bytes e grava WebP sem metadados desnecessários.
+      description: Exige capsules.cover.manage e prova capsule_cover_replace vinculada à cápsula. JPEG, PNG e WebP estático até 5 MiB, 4096 x 4096 e 16.777.216 pixels. O perfil DEV pode reduzir limites. O servidor valida os bytes e grava WebP sem metadados desnecessários.
       security:
         - AdminSession: []
         - LocalAdminSession: []
       parameters:
         - $ref: "#/components/parameters/Origin"
         - $ref: "#/components/parameters/Csrf"
+        - name: X-Admin-Authorization
+          in: header
+          required: true
+          schema: { $ref: "#/components/schemas/CapsuleAuthorizationToken" }
         - name: X-Capsule-Version
           in: header
           required: true
@@ -901,7 +905,7 @@ paths:
     delete:
       operationId: removeAdminCapsuleCover
       summary: Desassocia a capa do rascunho
-      description: Exige capsules.cover.manage e versão atual. O objeto fica registrado para reconciliação.
+      description: Exige capsules.cover.manage, versão atual e prova capsule_cover_remove vinculada à cápsula. O objeto fica registrado para reconciliação.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -912,7 +916,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/CapsuleVersionBody" }
+            schema: { $ref: "#/components/schemas/CapsuleVersionWithProof" }
       responses:
         "200":
           description: Metadados atualizados.
@@ -953,7 +957,7 @@ paths:
     post:
       operationId: backfillCapsuleCryptoParameters
       summary: Cadastra parâmetros criptográficos de uma cápsula existente
-      description: Disponível em DEV e TEST. Exige MFA, capsules.create, origem autorizada e CSRF. Impede o cadastro quando há compromisso comercial ou histórico criptográfico incompatível. Se a cápsula já possui parâmetros, devolve o registro histórico.
+      description: Disponível em DEV e TEST. Exige sessão com MFA, capsules.create, prova capsule_params_backfill vinculada à cápsula, origem autorizada e CSRF. Impede o cadastro quando há compromisso comercial ou histórico criptográfico incompatível. Se a cápsula já possui parâmetros, devolve o registro histórico.
       security:
         - AdminSession: []
         - LocalAdminSession: []
@@ -964,8 +968,12 @@ paths:
         required: true
         content:
           application/json:
-            schema: { type: object, additionalProperties: false, maxProperties: 0 }
-            example: {}
+            schema:
+              type: object
+              additionalProperties: false
+              required: [authorization_token]
+              properties:
+                authorization_token: { $ref: "#/components/schemas/CapsuleAuthorizationToken" }
       responses:
         "200": { $ref: "#/components/responses/CapsuleCryptoParametersResult" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -1380,11 +1388,16 @@ components:
       format: int64
       minimum: 0
       maximum: 9223372036854775807
+    CapsuleAuthorizationToken:
+      type: string
+      writeOnly: true
+      pattern: '^[A-Za-z0-9_-]{43}$'
     CapsuleCreate:
       type: object
       additionalProperties: false
-      required: [name]
+      required: [name, authorization_token]
       properties:
+        authorization_token: { $ref: "#/components/schemas/CapsuleAuthorizationToken" }
         name: { $ref: "#/components/schemas/CapsuleName" }
         description: { $ref: "#/components/schemas/CapsuleDescription" }
         opening_date: { $ref: "#/components/schemas/CapsuleOpeningDate" }
@@ -1393,7 +1406,7 @@ components:
     CapsuleUpdate:
       type: object
       additionalProperties: false
-      required: [lock_version]
+      required: [lock_version, authorization_token]
       anyOf:
         - required: [name]
         - required: [description]
@@ -1407,10 +1420,7 @@ components:
         price_cents: { $ref: "#/components/schemas/CapsulePrice" }
         currency: { $ref: "#/components/schemas/CapsuleCurrency" }
         lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
-        authorization_token:
-          type: string
-          writeOnly: true
-          pattern: '^[A-Za-z0-9_-]{43}$'
+        authorization_token: { $ref: "#/components/schemas/CapsuleAuthorizationToken" }
     Capsule:
       type: object
       additionalProperties: false
@@ -1463,12 +1473,13 @@ components:
         lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
         authorization_token: { type: string, writeOnly: true, pattern: '^[A-Za-z0-9_-]{43}$' }
         reason: { type: string, minLength: 1, maxLength: 500 }
-    CapsuleVersionBody:
+    CapsuleVersionWithProof:
       type: object
       additionalProperties: false
-      required: [lock_version]
+      required: [lock_version, authorization_token]
       properties:
         lock_version: { $ref: "#/components/schemas/CapsuleVersion" }
+        authorization_token: { $ref: "#/components/schemas/CapsuleAuthorizationToken" }
     CapsuleResult:
       type: object
       required: [capsule]
@@ -1673,7 +1684,11 @@ components:
       headers:
         Cache-Control: { $ref: "#/components/headers/NoStore" }
         Retry-After:
+          description: Segundos até a próxima janela da cota. Em CORS administrativo, o navegador pode ler este cabeçalho apenas na origem autorizada.
           schema: { type: integer, minimum: 1 }
+        Access-Control-Expose-Headers:
+          description: Incluído apenas em respostas 429 a uma origem administrativa autorizada.
+          schema: { type: string, enum: [Retry-After] }
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }

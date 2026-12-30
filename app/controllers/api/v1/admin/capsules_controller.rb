@@ -36,7 +36,9 @@ module Api
         end
 
         def create
-          capsule = flow.create_capsule(@session, editable_attributes(input))
+          body = input.dup
+          proof = body.delete("authorization_token")
+          capsule = flow.create_capsule(@session, editable_attributes(body), proof:)
           render json: { capsule: metadata(capsule) }, status: :created
         end
 
@@ -52,19 +54,17 @@ module Api
         end
 
         def backfill_crypto_parameters
-          raise InvalidInput unless input.empty?
+          body = input
+          raise InvalidInput unless (body.keys - %w[authorization_token]).empty?
 
-          parameters = flow.backfill_capsule_parameters(@session, capsule_id)
+          parameters = flow.backfill_capsule_parameters(@session, capsule_id, proof: body["authorization_token"])
           render body: parameters.export_json, content_type: "application/json"
         end
 
         def update
           body = input.dup
           version = body.delete("lock_version")
-          if body.key?("authorization_token")
-            proof = body.delete("authorization_token")
-            raise InvalidInput unless Authentication::SessionToken.digest(proof)
-          end
+          proof = body.delete("authorization_token")
           validate_version!(version)
           raise InvalidInput unless body.present?
 
@@ -75,12 +75,12 @@ module Api
         def transition
           action = request.path_parameters.fetch(:transition)
           reason_required = %w[suspend unpublish].include?(action)
-          keys = %w[authorization_token lock_version]
-          keys << "reason" if reason_required
-          body = input(keys)
+          body = input.except("authorization_token")
+          keys = reason_required ? %w[lock_version reason] : %w[lock_version]
+          raise InvalidInput unless body.keys.sort == keys
+
           version = validate_version!(body["lock_version"])
-          proof = body["authorization_token"]
-          raise InvalidInput unless Authentication::SessionToken.digest(proof)
+          proof = input["authorization_token"]
 
           reason = body["reason"]
           if reason_required
@@ -97,7 +97,8 @@ module Api
           raise InvalidInput unless /\A(?:0|[1-9][0-9]{0,18})\z/.match?(raw_version.to_s)
 
           version = validate_version!(raw_version.to_i)
-          capsule = flow.replace_capsule_cover(@session, capsule_id, version:, bytes: request.env.fetch("capsule.admin.cover"))
+          capsule = flow.replace_capsule_cover(@session, capsule_id, version:, bytes: request.env.fetch("capsule.admin.cover"),
+            proof: request.headers["X-Admin-Authorization"])
           render json: { capsule: metadata(capsule) }
         end
 
@@ -108,8 +109,11 @@ module Api
         end
 
         def remove_cover
-          version = validate_version!(input(%w[lock_version]).fetch("lock_version"))
-          capsule = flow.remove_capsule_cover(@session, capsule_id, version:)
+          body = input
+          raise InvalidInput unless body.except("authorization_token").keys == [ "lock_version" ]
+
+          version = validate_version!(body["lock_version"])
+          capsule = flow.remove_capsule_cover(@session, capsule_id, version:, proof: body["authorization_token"])
           render json: { capsule: metadata(capsule) }
         end
 
@@ -123,7 +127,7 @@ module Api
           id = request.path_parameters.fetch(:id)
           raise Administration::Flow::CapsuleNotFound unless Capsule::UUID_FORMAT.match?(id)
 
-          id
+          id.downcase
         end
 
         def editable_attributes(body)
